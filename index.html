@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Echo Heist</title>
+<meta name="claude:search" content="Echo Heist ist ein Schleich- und Rätselspiel im Browser, von oben gesehen, in einem nächtlichen Museum. Du stiehlst Diamanten und springst in der Zeit zurück, damit deine früheren Durchläufe als Echos Türen aufhalten und Wachen ablenken. Acht Level, Tastatur und Touch. Zeitschleifen-Puzzle, stealth puzzle game, time loop.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;800&family=Barlow:wght@400;600&display=swap">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <h1>Echo Heist</h1>
+  <nav id="levels" aria-label="Level"></nav>
+  <button id="mute" aria-pressed="false">Ton an</button>
+</header>
+<main>
+  <p id="hint"></p>
+  <div id="stage">
+    <canvas id="game" tabindex="0" aria-label="Spielfeld"></canvas>
+    <p id="toast" role="status"></p>
+    <div id="panel" role="dialog" aria-labelledby="ptitle" hidden>
+      <h2 id="ptitle"></h2><p id="ptext"></p><div id="pbtns"></div>
+    </div>
+  </div>
+  <div id="tracks" aria-label="Zeitspuren"></div>
+  <div id="controls">
+    <div id="stick" aria-hidden="true"><i></i></div>
+    <div id="btns">
+      <button id="jump" class="hot">Zeitsprung <kbd>E</kbd></button>
+      <button id="whistle">Pfeifen <kbd>Leertaste</kbd></button>
+      <button id="again">Neustart <kbd>R</kbd></button>
+      <button id="undo">Echo löschen <kbd>Z</kbd></button>
+    </div>
+  </div>
+  <section>
+    <h2>So geht der Coup</h2>
+    <ul>
+      <li>Lauf mit den Pfeiltasten oder WASD (am Handy mit dem Steuerkreis). Bring jeden Diamanten zum Van.</li>
+      <li>Ein Zeitsprung setzt alles auf Anfang. Dein Durchlauf läuft als pinkes Echo mit und bleibt am Ende dort stehen, wo du gesprungen bist.</li>
+      <li>Wachen sehen und fangen nur dich, aber sie hören auch das Pfeifen deiner Echos.</li>
+      <li>Sieht dich ein Echo, gibt es ein Zeitparadox. Nur im Van bist du vor allen Blicken sicher.</li>
+    </ul>
+  </section>
+</main>
+<script src="js/levels.js"></script>
+<script src="js/engine.js"></script>
+<script src="js/main.js"></script>
+</body>
+</html>

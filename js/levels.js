@@ -1,0 +1,40 @@
+// Level: '#' Wand, 'S' Van (Start, Ziel, sichere Zone), 'D' Diamant,
+// 'a'-'c' Druckplatten, 'A'-'C' passende Türen, 'X'-'Z' passende Laser (aus, solange a-c gedrückt ist).
+// guards: path = Wegpunkte in Kacheln, dir = Blickrichtung (nur für stehende Wachen).
+(function (root) {
+  const LEVELS = [
+    { name: 'Aufwärmen', echoes: 1, time: 20, guards: [],
+      hint: 'Stell dich auf die Platte und spring in der Zeit zurück. Dein Echo hält dir dann die Tür auf.',
+      map: ['##################', '#SS......#.......#', '#SS......#.......#', '#........#.......#', '#........A....D..#',
+            '#........#.......#', '#....a...#.......#', '#........#.......#', '#........#.......#', '##################'] },
+    { name: 'Blickkontakt', echoes: 1, time: 20, guards: [],
+      hint: 'Dein Echo darf dich nicht sehen. Dreh dich auf der Platte zur Wand, bevor du springst.',
+      map: ['##################', '#SS##########....#', '#SS##########....#', '#...#########.D..#', '#.....a.....A....#',
+            '#...#########....#', '#...#########....#', '#...#########....#', '#...#########....#', '##################'] },
+    { name: 'Pfeif drauf', echoes: 1, time: 20, guards: [{ path: [[13, 4]], dir: Math.PI }],
+      hint: 'Pfeifen lockt Wachen an. Pfeif unten im Gang, spring sofort und lauf dann obenherum.',
+      map: ['##################', '#SS..........#...#', '#SS.#######..#...#', '#...#######..#.D.#', '#...#######......#',
+            '#...#######..#...#', '#...#######..#...#', '#...#######..#...#', '#............#...#', '##################'] },
+    { name: 'Kettenreaktion', echoes: 2, time: 20, guards: [],
+      hint: 'Zwei Türen, zwei Echos. Das zweite Echo braucht die Hilfe des ersten.',
+      map: ['##################', '#SS...#....#.....#', '#SS...#....#.....#', '#.....#....#..D..#', '#.....A....B.....#',
+            '#.....#....#.....#', '#..a..#.b..#.....#', '#.....#....#.....#', '#.....#....#.....#', '##################'] },
+    { name: 'Rote Linien', echoes: 2, time: 20, guards: [{ path: [[9, 2], [12, 2], [12, 7], [9, 7]] }],
+      hint: 'Platten schalten auch Laser ab. Bleib hinter dem Rücken der Wache.',
+      map: ['##################', '#SS....X......#..#', '#SS....#......#..#', '#......#......#..#', '#......#..##..YD.#',
+            '#......#..##..#..#', '#..a...#......#..#', '#......#......#..#', '#......#b.....#..#', '##################'] },
+    { name: 'Doppelschicht', echoes: 1, time: 13, guards: [],
+      hint: 'Zwei Diamanten, zu wenig Zeit. Dein Echo bringt einen zum Van, du den anderen. Kommt euch nicht entgegen!',
+      map: ['##################', '#SS#######.....D.#', '#SS#######.#######', '#..##.####.#######', '#..........#######',
+            '#..##.####.#######', '#..#######.#######', '#..#######.#######', '#..#######.....D.#', '##################'] },
+    { name: 'Lockvogel', echoes: 2, time: 20, guards: [{ path: [[12, 4]], dir: Math.PI }],
+      hint: 'Einer hält die Tür, einer pfeift, einer klaut.',
+      map: ['##################', '#SS..........#...#', '#SS.#######..#...#', '#...#######..#.D.#', '#...#######..A...#',
+            '#...#######..#...#', '#.a.#######..#...#', '#...#######..#...#', '#............#...#', '##################'] },
+    { name: 'Der große Coup', echoes: 3, time: 20, guards: [{ path: [[8, 3], [11, 3], [11, 6], [8, 6]] }],
+      hint: 'Alles auf einmal. Plane jeden Durchlauf, bevor du losläufst.',
+      map: ['##################', '#SS...#......#.D.#', '#SS...#......#...#', '#.....A......B...#', '#.....#..##..#...#',
+            '#.a...#..##..#####', '#.....#......X...#', '#.....#......#...#', '#.....#.b....#.D.#', '##################'] },
+  ];
+  if (typeof module !== 'undefined') module.exports = LEVELS; else root.LEVELS = LEVELS;
+})(this);
