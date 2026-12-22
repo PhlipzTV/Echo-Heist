@@ -71,7 +71,7 @@ h1 button{padding:0;background:none;font-size:40px;font-weight:800;line-height:1
 #adminpage small{display:block;font-size:14px}
 .sw2{display:flex;gap:12px;align-items:center;min-height:44px;cursor:pointer}
 .sw2 b{display:block}.sw2 input{flex:none;width:24px;height:24px;accent-color:var(--torch)}
-#adminpage input[type=number],#adminpage select,#adminpage textarea{min-height:44px;padding:8px 10px;border:2px solid var(--line);border-radius:6px;background:var(--bg);color:var(--ink);font:16px Barlow,system-ui,sans-serif}
+#adminpage input[type=number],#adminpage select,#adminpage textarea,#duo input{min-height:44px;padding:8px 10px;border:2px solid var(--line);border-radius:6px;background:var(--bg);color:var(--ink);font:16px Barlow,system-ui,sans-serif}
 #adminpage input[type=number]{flex:1 1 90px;width:90px}#adminpage textarea{width:100%;resize:vertical}
 #adminpage :is(input,select,textarea):focus-visible{outline:3px solid var(--torch);outline-offset:1px}
 button.bad{background:#b3262f;color:#fff}
@@ -131,3 +131,17 @@ li{margin:5px 0}#pextra li{margin:0}
  #lname{flex-basis:100%;font-size:24px}#bar2 button{flex:1;font-size:17px}#hint{font-size:16px}
  #panel{position:fixed;z-index:5;max-height:92%;box-shadow:0 0 0 100vmax rgba(0,0,0,.55)}#tracks{margin-top:26px}}
 @media(prefers-reduced-motion:reduce){#toast{transition:none}}
+
+/* Duo */
+#duoband{display:flex;flex-wrap:wrap;gap:12px 24px;align-items:center;justify-content:space-between;max-width:1100px;margin:6px auto 18px;padding:14px 16px;border-radius:10px;background:var(--deep)}
+#duoband h2{font-size:30px;font-weight:800;line-height:1.1}
+#duo>.in{max-width:1100px;margin:auto;padding:4px 16px 24px}
+#duo h2{font-size:42px;font-weight:800;line-height:1.05}
+#duo h3{margin:0 0 8px;font-size:26px;font-weight:800}
+#duo .note{min-height:1.5em;margin:10px 0;font-weight:600;color:var(--torch)}
+#duo .code{font:800 72px/1 "Barlow Condensed",sans-serif;letter-spacing:.12em;margin:0 0 12px;user-select:all}
+#duo input{width:7em;min-height:48px;padding:8px 12px;border:2px solid var(--line);border-radius:6px;background:var(--bg);color:var(--ink);font:800 24px "Barlow Condensed",sans-serif;letter-spacing:.12em;text-transform:uppercase}
+#duo input:focus-visible{outline:3px solid var(--torch);outline-offset:1px}
+#duo .grid{margin-top:12px}
+#says{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}#says[hidden]{display:none}
+#says button{font-size:17px;padding:4px 12px}

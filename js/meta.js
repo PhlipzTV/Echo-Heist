@@ -58,21 +58,25 @@
   const allStars = s => LEVELS.reduce((n, l) => n + stars(s, l), 0);
   const worldOpen = (s, i) => !!s.admin?.all || allStars(s) >= WORLDS[i].stars;
   const levelOpen = (s, l) => !!s.admin?.all || !!s.best[l.name] || worldOpen(s, l.world) && (l.nr === 1 || !!s.best[WORLDS[l.world].levels[l.nr - 2].name]);
+  // Im Duo reicht es auch, das Level davor zu zweit geschafft zu haben.
+  const duoOpen = (s, l) => levelOpen(s, l) || !!s.duo.best[l.name] || worldOpen(s, l.world) && l.nr > 1 && !!s.duo.best[WORLDS[l.world].levels[l.nr - 2].name];
   const owns = (s, id) => item(id)?.cost === 0 || s.own.includes(id);
 
   function prizes(s) {
     return WORLDS.filter(w => !s.own.includes(w.prize) && w.levels.every(l => s.best[l.name])).map(w => { s.own.push(w.prize); return item(w.prize); });
   }
   // Münzen gibt es pro Level bis zum Betrag des besten Rangs, danach nur noch einen Trostpreis.
-  function finish(s, l, ticks) {
+  // Duo-Läufe haben eigene Bestzeiten und Münzen und zählen nicht für Sterne und Welten.
+  function finish(all, l, ticks, duo = false) {
+    const s = duo ? all.duo : all;
     const r = rank(l, ticks), old = s.best[l.name], had = s.paid[l.name] || 0;
     const coins = r.coins > had ? r.coins - had : REPLAY;
-    s.paid[l.name] = Math.max(had, r.coins); s.coins += coins;
+    s.paid[l.name] = Math.max(had, r.coins); all.coins += coins;
     const record = !old || ticks < old;
     if (record) s.best[l.name] = ticks;
     const top = [...(s.top[l.name] || (old ? [old] : [])), ticks].sort((a, b) => a - b).slice(0, 5);
     s.top[l.name] = top;
-    return { rank: r, coins, record, place: top.indexOf(ticks) + 1, prizes: prizes(s) };
+    return { rank: r, coins, record, place: top.indexOf(ticks) + 1, prizes: duo ? [] : prizes(all) };
   }
   function buy(s, id) {
     const i = item(id);
@@ -96,12 +100,17 @@
     const obj = o => o && typeof o === 'object' && !Array.isArray(o) ? o : {};
     r = obj(r);
     const s = { ...r, best: {}, top: {}, paid: {}, own: [], skin: { ...DEFAULT }, coins: Number.isFinite(r.coins) ? r.coins : 0 };
+    const d = obj(r.duo); s.duo = { best: {}, top: {}, paid: {} };
     for (const l of LEVELS) {
       const n = l.name, b = obj(r.best)[n], t = obj(r.top)[n];
       if (b > 0) s.best[n] = b;
       if (Array.isArray(t)) s.top[n] = t.filter(x => x > 0).slice(0, 5); else if (b > 0) s.top[n] = [b];
       if (obj(r.paid)[n] > 0) s.paid[n] = r.paid[n];
       else if (b > 0) { s.paid[n] = rank(l, b).coins; s.coins += s.paid[n]; }
+    }
+    for (const { name: n } of LEVELS) {
+      for (const k of ['best', 'paid']) if (obj(d[k])[n] > 0) s.duo[k][n] = d[k][n];
+      if (Array.isArray(obj(d.top)[n])) s.duo.top[n] = d.top[n].filter(x => x > 0).slice(0, 5);
     }
     if (Array.isArray(r.own)) s.own = r.own.filter(item);
     const a = obj(r.admin);
@@ -111,6 +120,6 @@
     return s;
   }
   const look = s => Object.fromEntries(Object.entries(s.skin).map(([k, id]) => [k, item(id)]));
-  const Meta = { RANKS, KINDS, ITEMS, item, rank, limit, stars, worldStars, allStars, worldOpen, levelOpen, owns, finish, buy, wear, load, look, giveAll, setCoins, clearLevel, testing };
+  const Meta = { RANKS, KINDS, ITEMS, item, rank, limit, stars, worldStars, allStars, worldOpen, levelOpen, duoOpen, owns, finish, buy, wear, load, look, giveAll, setCoins, clearLevel, testing, DEFAULT };
   if (node) module.exports = Meta; else root.Meta = Meta;
 })(this);

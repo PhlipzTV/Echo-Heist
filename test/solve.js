@@ -133,7 +133,7 @@ check('Versionsnummern in index.html und main.js passen zusammen', () => {
   const v = read('js/main.js').match(/VERSION = '(.+?)'/)[1];
   assert.equal(html.match(/name="version" content="(.+?)"/)[1], v);
   const own = [...html.matchAll(/(?:src|href)="((?:js|lib|style)[^"]*)"/g)].map(m => m[1]);
-  assert.equal(own.length, 9);
+  assert.equal(own.length, 10);
   for (const f of own) { assert.equal(f.split('?v=')[1], v, f); assert(fs.existsSync(__dirname + '/../' + f.split('?')[0]), f); }
 });
 check('Zeitnot ist allein nicht zu schaffen', () => {
@@ -175,6 +175,34 @@ check('Admin: alles offen, Münzen, Testmodus, Leeren', () => {
   M.finish(s, LEVELS[0], 500); M.clearLevel(s, LEVELS[0]); assert.equal(M.allStars(s), 0);
   s.admin.god = true; assert(M.testing(s)); assert(M.testing(M.load(JSON.stringify(s))));
   const g = new Game(LEVELS[2]); g.god = true; assert.equal(run(g, [[14, 4], [15, 3], V]), 'won');
+});
+check('Duo: jede Solo-Lösung klappt auch, wenn der Partner im Van wartet', () => {
+  LEVELS.forEach((l, i) => assert(solve(new Game(l, 'host'), PLANS[i]), l.name));
+});
+check('Duo: beide müssen zurück, Zeitsprung macht zwei Echos, Partner löst Platten und Alarm aus', () => {
+  const g = new Game(LEVELS[0], 'host'); let at = null;
+  const go = (i, n) => { for (let k = 0; k < n && g.status === 'run'; k++) g.step(i, at); };
+  at = { x: 5.5, y: 6.5, f: 0 }; go({}, 5); assert(g.pressed.a); g.commit();
+  assert.equal(g.echoes.length, 2); assert.equal(g.jumps, 1); assert.equal(g.ghosts.length, 2);
+  at = { x: 4.5, y: 1.5, f: 0 }; g.step({}, at); g.loot.forEach(x => x.done = true); go({}, 5); assert.equal(g.status, 'run');
+  at = { x: 1.5, y: 1.5, f: 0 }; go({}, 5); assert.equal(g.status, 'won');
+  g.undo(); assert.equal(g.echoes.length, 0);
+  const h = new Game(LEVELS[2], 'host'); for (let k = 0; k < 60 && h.status === 'run'; k++) h.step({}, { x: 11.5, y: 4.5, f: 0 }); assert.equal(h.status, 'caught');
+});
+check('Duo: Gast übernimmt den Stand, kaputte Nachrichten nicht', () => {
+  const g = new Game(LEVELS[2], 'host'), b = new Game(LEVELS[2], 'guest'), net = x => JSON.parse(JSON.stringify(x));
+  for (let k = 0; k < 90; k++) { g.step({ dx: 1 }); b.follow({}); if (k % 3 === 0) assert(b.apply(net(g.snapshot()))); }
+  for (let k = 0; k < 30; k++) b.follow({});
+  assert(Math.hypot(b.partner.x - g.player.x, b.partner.y - g.player.y) < .15, 'Partner steht falsch');
+  g.loot[0].by = 0; b.apply(net(g.snapshot())); assert.equal(b.loot[0].by, -1); assert.equal(b.actor(-1), b.partner);
+  g.loot[0].by = -1; b.apply(net(g.snapshot())); assert.equal(b.loot[0].by, 0);
+  for (const bad of [{}, { ...g.snapshot(), g: [] }, { ...g.snapshot(), t: 'x' }, { ...g.snapshot(), p: [1, null, 2] }]) assert.equal(b.apply(bad), false);
+});
+check('Duo: eigene Bestzeiten, gemeinsame Münzen', () => {
+  const M = require('../js/meta.js'), s = M.load(null), l = LEVELS[0];
+  assert.equal(M.finish(s, l, 400, true).coins, 200); assert.equal(s.coins, 200); assert(!s.best[l.name]); assert.equal(M.allStars(s), 0);
+  assert(M.duoOpen(s, LEVELS[1]) && !M.levelOpen(s, LEVELS[1]) && !M.duoOpen(s, LEVELS[2]));
+  assert.equal(M.load(JSON.stringify(s)).duo.best[l.name], 400); assert.equal(M.load(JSON.stringify(s)).coins, 200);
 });
 console.log(bad ? bad + ' Level ungelöst' : 'Alle Level lösbar, alle Prüfungen bestanden');
 process.exit(bad ? 1 : 0);
