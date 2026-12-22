@@ -1,7 +1,16 @@
 // Reine Spiellogik ohne Grafik. Fester Takt (60 Schritte pro Sekunde), damit Echos exakt wiederholen, was du getan hast.
 (function (root) {
   const HZ = 60, SPEED = 3.7, RADIUS = 0.3;
-  const GUARD = { speed: 2.3, range: 4.6, half: 0.5, notice: 12, hear: 6, look: 2.5 };
+  const TYPES = {
+    guard: { speed: 2.3, range: 4.6, half: 0.5, notice: 12, hear: 6 },
+    // Kamera: steht fest, schwenkt, hört nichts. Mit off: 'a' geht sie aus, solange Platte a gedrückt ist.
+    cam: { speed: 0, range: 5, half: 0.42, notice: 14, hear: 0 },
+    // Hund: wittert rundum, aber nur kurz. Hört besonders gut.
+    dog: { speed: 3, range: 1.9, half: Math.PI, notice: 10, hear: 9 },
+    // Boss: sieht weit und reagiert langsam, fällt aber als Einziger auf Echos herein.
+    boss: { speed: 2, range: 5.4, half: 0.5, notice: 55, hear: 6 },
+  };
+  const LOOK = 2.5, HEAR = 6, BLINK = 180;
   const ECHO = { range: 3.6, half: 0.48, notice: 8 };
   const wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
 
@@ -11,10 +20,11 @@
       this.w = level.map[0].length; this.h = level.map.length;
       this.limit = Math.round(level.time * HZ);
       this.echoes = []; // je Echo eine Aufnahme: [{x, y, f, w}]
-      this.plates = []; this.loots = []; this.van = [];
+      this.plates = []; this.loots = []; this.van = []; this.portals = [];
       level.map.forEach((row, y) => [...row].forEach((c, x) => {
         if (c === 'S') this.van.push([x, y]);
         if (c === 'D') this.loots.push([x, y]);
+        if ('12'.includes(c)) this.portals.push({ x, y, id: c });
         if ('abc'.includes(c)) this.plates.push({ x, y, id: c });
       }));
       const n = this.van.length;
@@ -30,7 +40,8 @@
       this.ghosts = this.echoes.map(() => ({ x, y, f: 0, alert: 0 }));
       this.loot = this.loots.map(([lx, ly]) => ({ x: lx + .5, y: ly + .5, by: null, done: false }));
       this.guards = this.level.guards.map(g => ({
-        x: g.path[0][0] + .5, y: g.path[0][1] + .5, wp: 0, def: g, mode: 'patrol', route: [], wait: 0, alert: 0,
+        x: g.at ? g.at[0] : g.path[0][0] + .5, y: g.at ? g.at[1] : g.path[0][1] + .5, wp: 0, def: g, type: g.type || 'guard',
+        k: { ...TYPES[g.type || 'guard'], ...(g.range && { range: g.range }) }, off: false, mode: 'patrol', route: [], wait: 0, alert: 0,
         f: g.dir ?? Math.atan2(g.path[1][1] - g.path[0][1], g.path[1][0] - g.path[0][0]),
       }));
       this.pressed = {};
@@ -45,9 +56,16 @@
     }
     undo() { this.echoes.pop(); this.restart(); }
 
-    tile(x, y) { return (this.level.map[Math.floor(y)] || '')[Math.floor(x)] || '#'; }
+    tile(x, y) {
+      const c = (this.level.map[Math.floor(y)] || '')[Math.floor(x)] || '#';
+      return c === 'T' ? '#' : c; // Möbel sind Wände in anderem Kleid
+    }
     open(c) { return !!this.pressed[c.toLowerCase()]; }
-    laserOn(c) { return 'XYZ'.includes(c) && !this.pressed['abc'['XYZ'.indexOf(c)]]; }
+    // X-Z hängen an Platten, L und M blinken abwechselnd im Takt.
+    laserOn(c, t = this.t) {
+      if (c === 'L' || c === 'M') return (t + (c === 'M' ? BLINK / 2 : 0)) % BLINK < BLINK * .55;
+      return 'XYZ'.includes(c) && !this.pressed['abc'['XYZ'.indexOf(c)]];
+    }
     solid(x, y) { const c = this.tile(x, y); return c === '#' || ('ABC'.includes(c) && !this.open(c)); }
     inVan(p) { return this.tile(p.x, p.y) === 'S'; }
     press() {
@@ -111,7 +129,7 @@
         }
         for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
           const n = id(x + dx, y + dy);
-          if (from.has(n) || '#ABCXYZS'.includes(this.tile(x + dx, y + dy))) continue;
+          if (from.has(n) || '#ABCXYZLMS12'.includes(this.tile(x + dx, y + dy))) continue;
           from.set(n, id(x, y)); q.push([x + dx, y + dy]);
         }
       }
@@ -120,7 +138,7 @@
     whistle(x, y) {
       this.events.push({ type: 'whistle', x, y });
       for (const g of this.guards) {
-        if (Math.hypot(g.x - x, g.y - y) > GUARD.hear) continue;
+        if (Math.hypot(g.x - x, g.y - y) > g.k.hear) continue;
         const r = this.route(Math.floor(g.x), Math.floor(g.y), Math.floor(x), Math.floor(y));
         if (!r) continue;
         g.route = r.length > 1 ? r.slice(1) : r; g.mode = 'hunt';
@@ -128,7 +146,7 @@
       }
     }
     walk(g, [x, y]) {
-      const dx = x - g.x, dy = y - g.y, d = Math.hypot(dx, dy), s = GUARD.speed / HZ;
+      const dx = x - g.x, dy = y - g.y, d = Math.hypot(dx, dy), s = g.k.speed / HZ;
       if (d <= s) { g.x = x; g.y = y; return true; }
       const a = Math.atan2(dy, dx);
       this.turn(g, a);
@@ -138,12 +156,28 @@
     turn(g, a) { const r = wrap(a - g.f), m = 6 / HZ; g.f = wrap(g.f + Math.max(-m, Math.min(m, r))); }
     stepGuard(g) {
       const path = g.def.path;
+      if (g.type === 'cam') {
+        g.off = !!(g.def.off && this.pressed[g.def.off]);
+        g.f = wrap(g.def.dir + (g.def.arc || 0) * Math.sin(2 * Math.PI * this.t / HZ / (g.def.period || 5)));
+        return;
+      }
+      if (g.type === 'boss') {
+        const e = this.ghosts.find(e => !this.inVan(e) && this.sees(g, e, g.k));
+        if (e) {
+          const key = Math.floor(e.x) + ',' + Math.floor(e.y), a = Math.atan2(e.y - g.y, e.x - g.x);
+          if (g.mode !== 'hunt' || g.key !== key) {
+            const r = this.route(Math.floor(g.x), Math.floor(g.y), Math.floor(e.x), Math.floor(e.y));
+            g.route = r ? r.slice(1) : []; g.key = key; g.mode = 'hunt';
+          }
+          if (!g.route.length || Math.hypot(e.x - g.x, e.y - g.y) < 1) { g.route = []; this.turn(g, a); return; }
+        }
+      }
       if (g.mode === 'hunt' || g.mode === 'back') {
         if (g.route.length) { if (this.walk(g, g.route[0])) g.route.shift(); }
-        else if (g.mode === 'hunt') { g.mode = 'look'; g.wait = GUARD.look * HZ; g.base = g.f; }
+        else if (g.mode === 'hunt') { g.mode = 'look'; g.wait = LOOK * HZ; g.base = g.f; }
         else g.mode = 'patrol';
       } else if (g.mode === 'look') {
-        this.turn(g, g.base + Math.sin((GUARD.look * HZ - g.wait) / 24) * .9);
+        this.turn(g, g.base + Math.sin((LOOK * HZ - g.wait) / 24) * .9);
         if (--g.wait <= 0) {
           g.route = this.route(Math.floor(g.x), Math.floor(g.y), path[g.wp][0], path[g.wp][1]) || [];
           g.mode = 'back';
@@ -157,6 +191,9 @@
       this.events = [];
       const p = this.player;
       this.move(p, input.dx || 0, input.dy || 0);
+      const port = '12'.includes(this.tile(p.x, p.y)) && this.portals.find(o => o.id === this.tile(p.x, p.y) && (o.x !== Math.floor(p.x) || o.y !== Math.floor(p.y)));
+      if (port && !p.ported) { p.x = port.x + .5; p.y = port.y + .5; this.events.push({ type: 'portal', x: p.x, y: p.y }); }
+      p.ported = !!port;
       this.rec.push({ x: p.x, y: p.y, f: p.f, w: !!input.whistle });
       this.echoes.forEach((rec, i) => {
         const r = rec[Math.min(this.t, rec.length - 1)], g = this.ghosts[i];
@@ -186,9 +223,10 @@
       const safe = this.inVan(p);
       if (this.laserOn(this.tile(p.x, p.y))) return this.end('laser', p);
       for (const g of this.guards) {
-        const near = !safe && Math.hypot(g.x - p.x, g.y - p.y) < .6;
-        g.alert = !safe && this.sees(g, p, GUARD) ? g.alert + 1 : Math.max(0, g.alert - 1);
-        if (near || g.alert >= GUARD.notice) return this.end('caught', g);
+        if (g.off) { g.alert = 0; continue; }
+        const near = !safe && g.type !== 'cam' && Math.hypot(g.x - p.x, g.y - p.y) < .6;
+        g.alert = !safe && this.sees(g, p, g.k) ? g.alert + 1 : Math.max(0, g.alert - 1);
+        if (near || g.alert >= g.k.notice) return this.end('caught', g);
       }
       for (const e of this.ghosts) {
         e.alert = !safe && !this.inVan(e) && this.sees(e, p, ECHO) ? e.alert + 1 : Math.max(0, e.alert - 1);
@@ -199,6 +237,6 @@
     }
     end(status, by) { this.status = status; this.by = by || null; this.events.push({ type: status }); return status; }
   }
-  Object.assign(Game, { HZ, GUARD, ECHO });
+  Object.assign(Game, { HZ, HEAR, ECHO });
   if (typeof module !== 'undefined') module.exports = Game; else root.Game = Game;
 })(this);

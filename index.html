@@ -2,24 +2,34 @@
 <html lang="de">
 <head>
 <meta charset="utf-8">
-<meta name="version" content="3">
+<meta name="version" content="4">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Echo Heist</title>
-<meta name="claude:search" content="Echo Heist ist ein Schleich- und Rätselspiel im Browser, in 3D schräg von oben (auf Wunsch in 2D), in einem nächtlichen Museum. Du stiehlst Diamanten und springst in der Zeit zurück, damit deine früheren Durchläufe als Echos Türen aufhalten und Wachen ablenken. Acht Level, Tastatur und Touch. Zeitschleifen-Puzzle, stealth puzzle game, time loop.">
+<meta name="claude:search" content="Echo Heist ist ein Schleich- und Rätselspiel im Browser in 3D oder 2D. Du raubst Museum, Bank, Mafia-Villa und Geheimlabor aus und springst in der Zeit zurück, damit deine früheren Durchläufe als Echos helfen. 26 Level in vier Welten, Ränge und Bestzeiten pro Level, Münzen und ein Shop für Hüte, Outfits, Vans und Echo-Farben. Zeitschleifen-Puzzle, stealth puzzle game.">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;800&family=Barlow:wght@400;600&display=swap">
-<link rel="stylesheet" href="style.css?v=3">
+<link rel="stylesheet" href="style.css?v=4">
 </head>
 <body>
 <header>
-  <h1>Echo Heist</h1>
-  <nav id="levels" aria-label="Level"></nav>
-  <div id="opts">
+  <button id="home" hidden>Level</button>
+  <h1><button id="title">Echo Heist</button></h1>
+  <div id="wallet"><span id="mystars"></span><span id="mycoins"></span></div>
+  <div id="opts"><button id="toshop" class="gold">Shop</button><button id="mute" aria-pressed="false">Ton an</button></div>
+</header>
+<main id="menu"></main>
+<main id="shop" hidden>
+  <div id="fit">
+    <canvas id="preview"></canvas>
+    <p id="what"></p>
+    <button id="act" class="gold" hidden></button>
+  </div>
+  <div id="items"></div>
+</main>
+<main id="play" hidden>
+  <div id="bar2"><h2 id="lname"></h2>
     <button id="cam">Nahkamera <kbd>C</kbd></button>
     <button id="mode">2D-Ansicht</button>
-    <button id="mute" aria-pressed="false">Ton an</button>
   </div>
-</header>
-<main>
   <p id="hint"></p>
   <div id="stage" tabindex="0" role="group" aria-label="Spielfeld">
     <canvas id="view3d"></canvas>
@@ -27,7 +37,7 @@
     <p id="ready">Lauf los, dann startet die Zeit</p>
     <p id="toast" role="status"></p>
     <div id="panel" role="dialog" aria-labelledby="ptitle" hidden>
-      <h2 id="ptitle"></h2><p id="ptext"></p><div id="pbtns"></div>
+      <h2 id="ptitle"></h2><p id="ptext"></p><div id="pextra"></div><div id="pbtns"></div>
     </div>
   </div>
   <div id="tracks" aria-label="Zeitspuren"></div>
@@ -45,8 +55,9 @@
     <ul>
       <li>Lauf mit den Pfeiltasten oder WASD (am Handy mit dem Steuerkreis). Bring jeden Diamanten zum Van.</li>
       <li>Ein Zeitsprung setzt alles auf Anfang. Dein Durchlauf läuft als pinkes Echo mit und bleibt am Ende dort stehen, wo du gesprungen bist. Trägt es dann noch Beute, lässt es sie fallen.</li>
-      <li>Wachen sehen und fangen nur dich, aber sie hören auch das Pfeifen deiner Echos.</li>
+      <li>Wachen sehen und fangen nur dich, aber sie hören auch das Pfeifen deiner Echos. Nur der Boss fällt auf den Anblick eines Echos herein.</li>
       <li>Sieht dich ein Echo, gibt es ein Zeitparadox. Nur im Van bist du vor allen Blicken sicher.</li>
+      <li>Je schneller der letzte Durchlauf, desto besser der Rang und desto mehr Münzen für den Shop.</li>
     </ul>
   </section>
 </main>
@@ -57,11 +68,13 @@ addEventListener('error', e => {
   document.getElementById('ready').textContent = 'Das Spiel konnte nicht starten. Bitte lade die Seite neu. (' + e.message + ')';
 });
 </script>
-<script src="js/levels.js?v=3"></script>
-<script src="js/engine.js?v=3"></script>
-<script src="lib/three.min.js?v=3"></script>
-<script src="js/view3d.js?v=3"></script>
-<script src="js/view2d.js?v=3"></script>
-<script src="js/main.js?v=3"></script>
+<script src="js/levels.js?v=4"></script>
+<script src="js/meta.js?v=4"></script>
+<script src="js/engine.js?v=4"></script>
+<script src="lib/three.min.js?v=4"></script>
+<script src="js/models3d.js?v=4"></script>
+<script src="js/view3d.js?v=4"></script>
+<script src="js/view2d.js?v=4"></script>
+<script src="js/main.js?v=4"></script>
 </body>
 </html>

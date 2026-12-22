@@ -2,7 +2,7 @@
 // Eine Kachel ist eine Einheit: Spiel-x wird x, Spiel-y wird z, y zeigt nach oben.
 // fail(grund) wird gerufen, wenn das Gerät kein 3D-Bild zustande bringt.
 function View3D(cv, fail) {
-  const COL = { a: '#ffd447', b: '#5fe0d0', c: '#c9a0ff' }, WALL = .85;
+  const { mat, box, mesh: put3d } = Models, COL = { a: '#ffd447', b: '#5fe0d0', c: '#c9a0ff' }, WALL = .85;
   const renderer = new THREE.WebGLRenderer({ canvas: cv, antialias: true });
   cv.addEventListener('webglcontextlost', () => fail('Kontext verloren'));
   // Kaputte Shader melden sich hier statt mit einem leeren Bild.
@@ -18,16 +18,11 @@ function View3D(cv, fail) {
   Object.assign(moon.shadow.camera, { left: -11, right: 11, top: 9, bottom: -9, near: 1, far: 30 });
   scene.add(moon, moon.target);
 
-  let world = null, game, near = false, eye = null, look = null, last = 0;
-  let plates, doors, lasers, gems, guards, ghosts, you, trail, van, rings, bang;
+  let world = null, game, look3d, near = false, eye = null, look = null, last = 0;
+  let plates, doors, lasers, gems, guards, ghosts, you, trail, van, rings, bang, gates, specks;
 
   // ---------- Bausteine ----------
-  const mat = (color, o = {}) => new THREE.MeshStandardMaterial({ color, roughness: .75, ...o });
-  function mesh(geo, m, x = 0, y = 0, z = 0, parent = world) {
-    const o = new THREE.Mesh(geo, m); o.position.set(x, y, z);
-    o.castShadow = o.receiveShadow = !m.transparent; parent.add(o); return o;
-  }
-  const box = (w, h, d) => new THREE.BoxGeometry(w, h, d);
+  const mesh = (geo, m, x = 0, y = 0, z = 0, parent = world) => put3d(geo, m, x, y, z, parent);
   function label(s, color, size) {
     const c = document.createElement('canvas'); c.width = c.height = 128;
     const x = c.getContext('2d'); x.font = '800 104px "Barlow Condensed","Arial Narrow",sans-serif';
@@ -36,52 +31,6 @@ function View3D(cv, fail) {
     const map = new THREE.CanvasTexture(c); map.colorSpace = THREE.SRGBColorSpace;
     const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map, depthTest: false, transparent: true }));
     sp.scale.setScalar(size); sp.renderOrder = 10; return sp;
-  }
-  // Figur mit Blick nach +x, Füße auf Höhe 0.
-  function person(kind) {
-    const g = new THREE.Group(), cop = kind === 'cop', gh = kind === 'ghost';
-    const o = gh ? { transparent: true, opacity: .72, emissive: '#ff2f8a', emissiveIntensity: .35 } : {};
-    const [body, skin, dark, hat, sack] = cop ? ['#2b4c94', '#e6b48c', '#142650', '#1c3570', 0]
-      : gh ? ['#ff6fae', '#ffb3d3', '#7a1745', '#d63d83', '#ff8cc0'] : ['#f6efdc', '#f0c39a', '#1b2a33', '#d2492f', '#b98a4a'];
-    const M = c => mat(c, o);
-    g.legs = [-1, 1].map(k => {
-      const leg = new THREE.Group(); leg.position.set(0, .24, .1 * k); g.add(leg);
-      mesh(new THREE.CapsuleGeometry(.065, .14, 3, 10), M(dark), 0, -.1, 0, leg);
-      mesh(new THREE.SphereGeometry(.08, 12, 8), M(dark), .04, -.19, 0, leg).scale.set(1.3, .6, .9);
-      return leg;
-    });
-    mesh(new THREE.CapsuleGeometry(.17, .18, 6, 18), M(body), 0, .43, 0, g);
-    g.arms = [-1, 1].map(k => {
-      const arm = new THREE.Group(); arm.position.set(0, .55, .19 * k); g.add(arm);
-      mesh(new THREE.CapsuleGeometry(.05, .16, 3, 10), M(body), .02, -.1, 0, arm);
-      mesh(new THREE.SphereGeometry(.055, 10, 8), M(skin), .03, -.22, 0, arm);
-      return arm;
-    });
-    mesh(new THREE.SphereGeometry(.17, 22, 16), M(skin), 0, .8, 0, g);
-    if (cop) {
-      mesh(new THREE.CylinderGeometry(.2, .17, .1, 22), M(hat), 0, .94, 0, g);
-      mesh(new THREE.CylinderGeometry(.15, .15, .025, 18), M('#0d1a38'), .1, .885, 0, g);
-      mesh(new THREE.SphereGeometry(.035, 10, 8), M('#ffd447'), .18, .95, 0, g);
-      mesh(box(.02, .07, .07), M('#ffd447'), .165, .52, -.07, g);
-      g.arms[1].rotation.z = 1.35;
-      const t = mesh(new THREE.CylinderGeometry(.05, .035, .2, 12), M('#22262b'), .12, -.24, 0, g.arms[1]); t.rotation.z = -.2;
-      mesh(new THREE.SphereGeometry(.05, 10, 8), mat('#fff6c8', { emissive: '#ffe58a', emissiveIntensity: 2 }), .14, -.35, 0, g.arms[1]);
-    } else {
-      mesh(new THREE.SphereGeometry(.18, 22, 10, 0, 7, 0, 1.25), M(hat), 0, .83, 0, g);
-      mesh(new THREE.TorusGeometry(.17, .028, 8, 24), M(hat), 0, .885, 0, g).rotation.x = Math.PI / 2;
-      mesh(new THREE.SphereGeometry(.045, 10, 8), M('#fff3e0'), 0, 1.03, 0, g);
-      mesh(new THREE.CylinderGeometry(.176, .176, .08, 22), M(dark), 0, .81, 0, g);
-      mesh(new THREE.SphereGeometry(.12, 16, 12), M(sack), -.21, .5, 0, g).scale.set(1, 1.25, 1.2);
-    }
-    for (const k of [-1, 1]) mesh(new THREE.SphereGeometry(.032, 8, 8), mat(cop ? '#1b1b22' : '#ffffff'), .162, .81, .065 * k, g);
-    return g;
-  }
-  function pose(g, p, walking, s) {
-    g.position.set(p.x, 0, p.y); g.rotation.y = -p.f;
-    const w = walking && !s.calm ? Math.sin(s.clock * 13) : 0;
-    g.legs[0].rotation.z = w * .7; g.legs[1].rotation.z = -w * .7;
-    g.arms[0].rotation.z = -w * .6; if (!g.cop) g.arms[1].rotation.z = w * .6;
-    g.position.y = Math.abs(w) * .04;
   }
   // Sichtkegel als Fächer auf dem Boden, genau so weit, wie die Regeln sehen.
   const RAYS = 32;
@@ -105,55 +54,72 @@ function View3D(cv, fail) {
     }
     P.needsUpdate = C.needsUpdate = true;
   }
-  function gem() {
-    const g = new THREE.Group();
-    const m = mat('#7fe9ff', { roughness: .1, metalness: .15, flatShading: true, emissive: '#27a9cc', emissiveIntensity: .7 });
-    mesh(new THREE.CylinderGeometry(.13, .24, .11, 8), m, 0, .055, 0, g);
-    mesh(new THREE.ConeGeometry(.24, .28, 8), m, 0, -.14, 0, g).rotation.x = Math.PI;
-    world.add(g); return g;
-  }
-
   // ---------- Level aufbauen ----------
   function clear() {
     if (!world) return;
     scene.remove(world);
-    world.traverse(o => { o.geometry?.dispose(); if (o.material) { o.material.map?.dispose(); o.material.dispose(); } if (o.isInstancedMesh) o.dispose(); });
+    Models.dispose(world);
+  }
+  // Wandschmuck an der Südseite einer Wand, passend zur Welt.
+  function decor(kind, x, y) {
+    const z = y + 1.02, n = x * 7 + y * 5, b = (w, h, d, c, dx, dy, dz, o) => mesh(box(w, h, d), mat(c, o), x + .5 + dx, dy, z + dz);
+    if (kind === 'art' && n % 4 === 1) {
+      b(.66, .46, .05, '#e8c878', 0, .48, 0); b(.54, .34, .06, ['#c8553d', '#2d6a8a', '#e9dcc0'][(x + y) % 3], 0, .48, .005);
+      mesh(new THREE.CircleGeometry(.1, 20), mat(['#ffd447', '#f6efdc', '#c8553d'][(x + y) % 3]), x + .42, .52, z + .04);
+    } else if (kind === 'boxes' && n % 3) {
+      b(.84, .56, .04, '#8c979f', 0, .46, 0);
+      for (const i of [-1, 0, 1]) for (const j of [0, 1]) { b(.24, .23, .05, '#c3ccd2', i * .27, .33 + j * .26, .005); b(.04, .04, .07, '#e8c878', i * .27 + .06, .33 + j * .26, .01); }
+    } else if (kind === 'lamps' && n % 4 === 1) {
+      b(.07, .16, .08, '#e0b45c', 0, .42, .02); mesh(new THREE.ConeGeometry(.13, .17, 16), mat('#ffe3a0', { emissive: '#ffb84a', emissiveIntensity: .9 }), x + .5, .58, z + .09);
+    } else if (kind === 'lamps' && n % 4 === 3) { b(.5, .56, .05, '#e0b45c', 0, .47, 0); b(.4, .46, .06, '#2c1a14', 0, .47, .005); b(.18, .24, .07, '#c99a78', 0, .43, .005); b(.26, .06, .08, '#111', 0, .57, .005); }
+    else if (kind === 'screens' && n % 3 === 1) {
+      b(.7, .42, .05, '#1a2238', 0, .5, 0); b(.6, .32, .06, '#0f3d3a', 0, .5, .005, { emissive: '#1f8f80', emissiveIntensity: .6 });
+      for (const i of [0, 1, 2]) b([.42, .28, .36][i], .03, .07, '#8dffd8', -.04, .41 + i * .08, .005, { emissive: '#6ff0e0', emissiveIntensity: .9 });
+    }
+  }
+  // Möbel: füllen ihre Kachel, weil sie wie eine Wand zählen.
+  function prop(id, x, y) {
+    const b = (w, h, d, c, dx, dy, dz, o) => mesh(box(w, h, d), mat(c, o), x + .5 + dx, dy, y + .5 + dz);
+    if (id === 'bank') { b(1, .74, 1, '#7a4a26', 0, .37, 0); b(1.02, .06, 1.02, '#d8dde0', 0, .77, 0); b(.3, .2, .22, '#22262f', 0, .9, 0); b(.7, .06, .02, '#e8c878', 0, .4, .505); }
+    else if (id === 'villa') {
+      b(1, .9, .96, '#3d2415', 0, .45, 0); b(1, .05, 1, '#6e4526', 0, .92, 0);
+      for (const i of [0, 1, 2]) for (const j of [0, 1]) mesh(Models.cyl(.07, .07, .06, 14), mat(['#2f6b46', '#7a1f2e', '#c79a3c'][(i + j + x) % 3]), x + .22 + i * .28, .28 + j * .36, y + 1.0).rotation.x = Math.PI / 2;
+    } else {
+      b(.96, .16, .96, '#5a6a8f', 0, .08, 0); b(.96, .1, .96, '#5a6a8f', 0, .85, 0);
+      mesh(Models.cyl(.4, .4, .64, 24), mat('#6ff0b4', { emissive: '#1fa36a', emissiveIntensity: .7, roughness: .15 }), x + .5, .48, y + .5);
+    }
   }
   function buildWorld() {
     clear();
     world = new THREE.Group(); scene.add(world);
     const map = game.level.map, H = map.length, W = map[0].length;
-    const wall = (x, y) => !map[y] || !map[y][x] || map[y][x] === '#';
+    const W3 = WORLDS[game.level.world], wall = (x, y) => !map[y] || !map[y][x] || map[y][x] === '#';
+    scene.background.set(W3.ui[1]);
     // Boden mit Kacheln
     const c = document.createElement('canvas'); c.width = W * 32; c.height = H * 32;
     const x2 = c.getContext('2d');
     for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
-      x2.fillStyle = (x + y) % 2 ? '#256a6e' : '#2c777a'; x2.fillRect(x * 32, y * 32, 32, 32);
-      x2.fillStyle = '#1f5c60'; x2.fillRect(x * 32, y * 32, 32, 1); x2.fillRect(x * 32, y * 32, 1, 32);
+      x2.fillStyle = W3.floor[(x + y) % 2]; x2.fillRect(x * 32, y * 32, 32, 32);
+      x2.fillStyle = W3.floor[2]; x2.fillRect(x * 32, y * 32, 32, 1); x2.fillRect(x * 32, y * 32, 1, 32);
     }
     const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 8;
     mesh(new THREE.PlaneGeometry(W, H), mat('#ffffff', { map: tex, roughness: .55 }), W / 2, 0, H / 2).rotation.x = -Math.PI / 2;
     // Wände
     const cells = [];
     map.forEach((r, y) => [...r].forEach((k, x) => { if (k === '#') cells.push([x, y]); }));
-    const put = (geo, m, h) => {
+    const cover = (geo, m, h) => {
       const im = new THREE.InstancedMesh(geo, m, cells.length), M = new THREE.Matrix4();
       cells.forEach(([x, y], i) => im.setMatrixAt(i, M.makeTranslation(x + .5, h, y + .5)));
       im.castShadow = im.receiveShadow = true; world.add(im);
     };
-    put(box(1, WALL, 1), mat('#4d9a95'), WALL / 2);
-    put(box(1, .07, 1), mat('#123c41'), WALL + .035);
-    const gold = mat('#e8c878', { roughness: .4 });
+    cover(box(1, WALL, 1), mat(W3.wall), WALL / 2);
+    cover(box(1, .07, 1), mat(W3.top), WALL + .035);
     cells.forEach(([x, y]) => {
-      if (y < H - 1 && !wall(x, y + 1)) {
-        mesh(box(1, .1, .04), mat('#cfe5d8'), x + .5, .05, y + 1.02);
-        if ((x * 7 + y * 5) % 4 === 1 && map[y + 1][x] === '.') {
-          mesh(box(.66, .46, .05), gold, x + .5, .48, y + 1.02);
-          mesh(box(.54, .34, .06), mat(['#c8553d', '#2d6a8a', '#e9dcc0'][(x + y) % 3]), x + .5, .48, y + 1.025);
-          mesh(new THREE.CircleGeometry(.1, 20), mat(['#ffd447', '#f6efdc', '#c8553d'][(x + y) % 3]), x + .42, .52, y + 1.06);
-        }
-      }
+      if (y >= H - 1 || wall(x, y + 1)) return;
+      mesh(box(1, .1, .04), mat(W3.trim), x + .5, .05, y + 1.02);
+      if (map[y + 1][x] === '.') decor(W3.decor, x, y);
     });
+    map.forEach((r, y) => [...r].forEach((k, x) => { if (k === 'T') prop(W3.id, x, y); }));
     // Schalter, Türen, Laser
     plates = game.plates.map(p => {
       mesh(box(.86, .04, .86), mat('#0a2529'), p.x + .5, .02, p.y + .5);
@@ -162,11 +128,11 @@ function View3D(cv, fail) {
     });
     doors = []; lasers = [];
     map.forEach((r, y) => [...r].forEach((k, x) => {
-      const id = k.toLowerCase(), d = 'ABC'.includes(k), l = 'XYZ'.includes(k);
+      const id = k.toLowerCase(), d = 'ABC'.includes(k), l = 'XYZLM'.includes(k);
       if (!d && !l) return;
       const g = new THREE.Group(); g.position.set(x + .5, 0, y + .5); world.add(g);
       if (wall(x - 1, y) && wall(x + 1, y)) g.rotation.y = Math.PI / 2; // Durchgang von oben nach unten
-      const color = d ? COL[id] : COL['abc'['XYZ'.indexOf(k)]];
+      const color = d ? COL[id] : 'LM'.includes(k) ? '#ff8a5c' : COL['abc'['XYZ'.indexOf(k)]];
       for (const s of [-1, 1]) mesh(box(.5, WALL + .12, .1), mat(color, { emissive: color, emissiveIntensity: .2 }), 0, (WALL + .12) / 2, .47 * s, g);
       if (d) {
         const slab = new THREE.Group(); g.add(slab);
@@ -183,41 +149,53 @@ function View3D(cv, fail) {
         lasers.push({ k, beams });
       }
     }));
+    // Portale
+    gates = game.portals.map(p => {
+      const c = p.id === '1' ? '#5fe8ff' : '#ffb45c', g = new THREE.Group(); g.position.set(p.x + .5, .03, p.y + .5); world.add(g);
+      const flat = (geo, o) => { const m = mesh(geo, new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: o, depthWrite: false, side: THREE.DoubleSide }), 0, 0, 0, g); m.rotation.x = -Math.PI / 2; return m; };
+      flat(new THREE.CircleGeometry(.42, 32), .35);
+      const rings = [.42, .3, .18].map(q => flat(new THREE.RingGeometry(q - .05, q, 32, 1, 0, 5), 1));
+      const beam = mesh(new THREE.CylinderGeometry(.4, .42, .8, 28, 1, true), new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: .16, depthWrite: false, side: THREE.DoubleSide }), 0, .4, 0, g); beam.renderOrder = 3;
+      return rings;
+    });
     // Van, wird durchsichtig, sobald jemand drinsteht
     const vx = Math.min(...game.van.map(v => v[0])) + 1, vz = game.start[1];
-    van = new THREE.Group(); van.position.set(vx, 0, vz); world.add(van);
-    const V = (geo, color, x, y, z, o) => mesh(geo, mat(color, o), x, y, z, van);
-    V(box(1.36, .62, 1.7), '#efe5cb', 0, .5, -.05); V(box(1.24, .3, 1.35), '#efe5cb', 0, .94, -.12);
-    V(box(1.38, .14, 1.72), '#c8553d', 0, .46, -.05); V(box(1.12, .24, .04), '#17343c', 0, .94, .57, { roughness: .2 });
-    for (const s of [-1, 1]) {
-      V(box(.03, .2, .9), '#17343c', .63 * s, .95, -.1, { roughness: .2 });
-      V(box(.22, .12, .04), '#ffe58a', .46 * s, .34, .81, { emissive: '#ffd447', emissiveIntensity: 1 });
-      for (const z of [-.55, .5]) V(new THREE.CylinderGeometry(.19, .19, .14, 20), '#14181b', .64 * s, .19, z).rotation.z = Math.PI / 2;
-    }
+    van = Models.van(look3d.van); van.position.set(vx, 0, vz); world.add(van);
     van.traverse(o => { if (o.material) o.material.transparent = true; });
     // Sichere Zone markieren
     const zone = new THREE.MeshBasicMaterial({ color: '#f6efdc', transparent: true, opacity: .7 });
     for (const [w, d, x, z] of [[1.92, .05, 0, -.95], [1.92, .05, 0, .95], [.05, 1.92, -.95, 0], [.05, 1.92, .95, 0]])
       mesh(new THREE.PlaneGeometry(w, d), zone, vx + x, .015, vz + z).rotation.x = -Math.PI / 2;
 
-    gems = game.loots.map(gem);
-    guards = game.level.guards.map(() => {
-      const p = person('cop'); p.cop = true; world.add(p);
+    gems = game.loots.map(() => { const g = Models.loot(W3.loot); world.add(g); return g; });
+    guards = game.guards.map(g => {
+      const p = g.type === 'dog' ? Models.dog() : g.type === 'cam' ? Models.cam() : Models.person(g.type); p.torch = g.type === 'guard'; world.add(p);
       const q = label('?', '#ffd447', .75); world.add(q);
-      const light = new THREE.PointLight('#ffdf80', 2.2, 3.5); world.add(light);
+      const light = new THREE.PointLight('#ffdf80', g.type === 'dog' ? 0 : 2.2, 3.5); world.add(light);
       return { p, q, light, cone: fan(.03) };
     });
     ghosts = Array.from({ length: game.level.echoes }, (_, i) => {
-      const p = person('ghost'), n = label(i + 1, '#ffb3d3', .55); world.add(p, n);
+      const p = Models.person('ghost', look3d), n = label(i + 1, '#ffffff', .55); world.add(p, n);
       return { p, n, cone: fan(.022 + i * .002) };
     });
-    you = person('you'); world.add(you);
-    trail = [1, 2, 3].map(() => { const p = person('ghost'); world.add(p); return p; });
+    you = Models.person('you', look3d); world.add(you);
+    trail = [1, 2, 3].map(() => { const p = Models.person('ghost', look3d); world.add(p); return p; });
     rings = Array.from({ length: 6 }, () => {
       const r = mesh(new THREE.RingGeometry(.95, 1, 48), new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide }), 0, .06, 0);
       r.rotation.x = -Math.PI / 2; return r;
     });
     bang = label('!', '#ff5a3c', 1.1); world.add(bang);
+    specks = Array.from({ length: 30 }, () => { const p = new THREE.Sprite(new THREE.SpriteMaterial({ transparent: true, depthWrite: false, map: speckMap() })); p.visible = false; world.add(p); return p; });
+    speck = null;
+  }
+
+  // Teilchen der Spur
+  let speck = null;
+  function speckMap() {
+    if (speck) return speck;
+    const t = look3d.trail, c = document.createElement('canvas'); c.width = c.height = 64;
+    const x = c.getContext('2d'); x.translate(32, 32); x.scale(26, 26); if (t.shape) drawSpeck(x, t.shape, t.c[0]);
+    speck = new THREE.CanvasTexture(c); speck.colorSpace = THREE.SRGBColorSpace; return speck;
   }
 
   // ---------- Kamera ----------
@@ -246,36 +224,43 @@ function View3D(cv, fail) {
     if (s.shake) camera.position.x += Math.sin(s.clock * 90) * s.shake * .008;
   }
 
+  const tone = new THREE.Color();
   function draw(s) {
     const dt = Math.min(.1, Math.max(0, s.clock - last)); last = s.clock;
-    const ease = s.calm ? 1 : 1 - Math.exp(-dt * 14), moving = s.mode === 'run' || s.mode === 'rewind';
+    const ease = s.calm ? 1 : 1 - Math.exp(-dt * 14), moving = s.mode === 'run' || s.mode === 'rewind', hue = tone.set(s.echo);
     for (const p of plates) {
       const on = game.pressed[p.id];
       p.o.position.y += ((on ? .03 : .08) - p.o.position.y) * ease; p.m.emissiveIntensity = on ? .9 : .15;
     }
     for (const d of doors) d.slab.position.y += ((game.open(d.k) ? -WALL - .02 : 0) - d.slab.position.y) * ease;
     for (const l of lasers) l.beams.visible = game.laserOn(l.k);
+    gates.forEach((g, n) => g.forEach((r, i) => r.rotation.z = s.calm ? i : s.clock * (i % 2 ? -2 : 1.5) + n));
     guards.forEach((o, i) => {
       const g = game.guards[i];
-      pose(o.p, g, moving && (g.mode !== 'look') && (g.def.path.length > 1 || g.mode !== 'patrol'), s);
-      aim(o.cone, g, Game.GUARD, g.alert ? '#ff4a2a' : '#ffd447');
+      Models.pose(o.p, g, moving && g.type !== 'cam' && g.mode !== 'look' && (g.def.path.length > 1 || g.mode !== 'patrol') && !(g.mode === 'hunt' && !g.route.length), s.clock, s.calm);
+      o.cone.visible = o.light.visible = !g.off; if (o.p.lamp) o.p.lamp.emissiveIntensity = g.off ? 0 : 1.6;
+      if (!g.off) aim(o.cone, g, g.k, g.alert ? '#ff4a2a' : g.type === 'dog' ? '#ffa04a' : g.type === 'boss' ? '#ffe9b0' : '#ffd447');
       o.light.position.set(g.x + Math.cos(g.f) * .9, .6, g.y + Math.sin(g.f) * .9);
       o.q.visible = g.mode === 'hunt' || g.mode === 'look'; o.q.position.set(g.x, 1.45, g.y);
     });
     ghosts.forEach((o, i) => {
       const e = game.ghosts[i]; o.p.visible = o.n.visible = !!e; o.cone.visible = !!e && !game.inVan(e);
       if (!e) return;
-      pose(o.p, e, moving && !e.still, s); o.n.position.set(e.x, 1.4, e.y);
-      if (o.cone.visible) aim(o.cone, e, Game.ECHO, e.alert ? '#ff1f45' : '#ff6fae');
+      Models.pose(o.p, e, moving && !e.still, s.clock, s.calm); o.p.tint(hue); o.n.position.set(e.x, 1.4, e.y);
+      if (o.cone.visible) aim(o.cone, e, Game.ECHO, e.alert ? '#ff1f45' : s.echo);
     });
     let p = game.player;
     trail.forEach(t => t.visible = false);
     if (s.rewind) {
       const r = s.rewind.rec, at = Math.round((r.length - 1) * (1 - s.rewind.k));
       p = r[Math.max(0, at)];
-      trail.forEach((t, i) => { t.visible = true; pose(t, r[Math.min(r.length - 1, at + (i + 1) * 12)], false, s); });
+      trail.forEach((t, i) => { t.visible = true; t.tint(hue); Models.pose(t, r[Math.min(r.length - 1, at + (i + 1) * 12)], false, s.clock, s.calm); });
     }
-    pose(you, p, s.walking, s);
+    Models.pose(you, p, s.walking, s.clock, s.calm);
+    specks.forEach((o, i) => {
+      const d = s.dust[i]; o.visible = !!d; if (!d) return;
+      o.position.set(d.x, .15 + d.k * .55, d.y); o.scale.setScalar(.3 * (1 - d.k * .4)); o.material.opacity = 1 - d.k;
+    });
     const inside = [p, ...game.ghosts].some(a => game.inVan(a));
     van.traverse(o => { if (o.material) { o.material.opacity += ((inside ? .28 : 1) - o.material.opacity) * ease; o.material.depthWrite = o.material.opacity > .9; } });
     gems.forEach((g, i) => {
@@ -293,7 +278,7 @@ function View3D(cv, fail) {
     if (broken) fail('Shaderfehler');
   }
   return {
-    build(g) { if (g !== game) { game = g; buildWorld(); } fit(); },
+    build(g, look) { if (g !== game || look !== look3d) { game = g; look3d = look; buildWorld(); } fit(); },
     draw, near(v) { near = v; },
   };
 }

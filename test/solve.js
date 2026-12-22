@@ -1,6 +1,6 @@
 // Spielt jedes Level mit einem Bot durch und beweist damit, dass es lösbar ist: node test/solve.js
 const assert = require('assert');
-const Game = require('../js/engine.js'), LEVELS = require('../js/levels.js');
+const Game = require('../js/engine.js'), { WORLDS, LEVELS } = require('../js/levels.js');
 
 // Ein Durchlauf ist eine Liste von Befehlen:
 // [x, y] hinlaufen, {wait: s}, {face: [dx, dy]}, {whistle: 1}
@@ -12,7 +12,7 @@ function path(g, bx, by) {
     if (c[0] === bx && c[1] === by) { const o = []; let k = c; while (k) { o.unshift(k); k = from[key(...k)]; } return o.slice(1); }
     for (const [dx, dy] of [[1, 0], [0, 1], [-1, 0], [0, -1]]) {
       const n = [c[0] + dx, c[1] + dy];
-      if (key(...n) in from || g.tile(...n) === '#') continue;
+      if (key(...n) in from || g.tile(...n) === '#' || ('12'.includes(g.tile(...n)) && !(n[0] === bx && n[1] === by))) continue;
       from[key(...n)] = c; q.push(n);
     }
   }
@@ -20,14 +20,16 @@ function path(g, bx, by) {
 }
 function run(g, cmds) {
   for (const c of cmds) {
+    if (g.status !== 'run') break;
     if (c.wait !== undefined) { for (let i = 0; i < c.wait * 60 && g.status === 'run'; i++) g.step({}); continue; }
     if (c.face) { for (let i = 0; i < 3; i++) g.step({ dx: c.face[0], dy: c.face[1] }); continue; }
     if (c.whistle) { g.step({ whistle: true }); continue; }
     for (const [x, y] of path(g, c[0], c[1])) {
       const p = g.player, tx = x + .5, ty = y + .5;
       // Vor eingeschaltetem Laser warten.
-      while (g.status === 'run' && g.laserOn(g.tile(tx, ty))) g.step({});
-      while (g.status === 'run' && Math.hypot(tx - p.x, ty - p.y) > .07) {
+      const on = c => 'LM'.includes(c) ? g.laserOn(c) || g.laserOn(c, g.t + 24) : g.laserOn(c);
+      while (g.status === 'run' && on(g.tile(tx, ty))) g.step({});
+      while (g.status === 'run' && Math.hypot(tx - p.x, ty - p.y) > .07 && !(p.ported && Math.hypot(tx - p.x, ty - p.y) > 1.5)) {
         const dx = tx - p.x, dy = ty - p.y;
         g.step(Math.abs(dx) > .06 ? { dx: Math.sign(dx) } : { dy: Math.sign(dy) });
       }
@@ -47,25 +49,54 @@ const PLANS = [
   [() => [[2, 6]], () => [[9, 8], { whistle: 1 }], w => [[11, 1], { wait: w }, [15, 3], [11, 1], V]],
   [() => [[2, 5]], w => [[5, 3], { wait: w }, [8, 8]], (w, u) => [[5, 3], { wait: w }, [15, 1], { wait: u }, V],
     (w, u) => [[5, 3], { wait: w }, [15, 8], { wait: u }, V]],
+  // Bank
+  [() => [[2, 7]], (w, u) => [[8, 4], { wait: w }, [16, 4], { wait: u }, V]],
+  [() => [[2, 7]], () => [[14, 6], V]],
+  [() => [[2, 6]], w => [[5, 4], { wait: w }, [8, 6]], (w, u) => [[5, 4], { wait: w }, [9, 5], [15, 8], [11, 6], { wait: u }, [15, 1], [11, 5], V]],
+  [w => [[4, 4], { wait: w }, [7, 7]], (w, u) => [[4, 4], { wait: w }, [15, 3], { wait: u }, V]],
+  [() => [[2, 7]], () => [[9, 8], { whistle: 1 }], w => [{ wait: 1.5 }, [11, 2], { wait: w }, [15, 3], [11, 1], V]],
+  [() => [[2, 6]], () => [[4, 8]], w => [[5, 4], { wait: w }, [8, 6]], (w, u) => [[5, 4], { wait: w }, [14, 4], { wait: u }, V]],
+  // Mafia-Villa
+  [() => [[2, 8], { whistle: 1 }], w => [[7, 1], { wait: w }, [15, 4], V]],
+  [() => [[7, 5]], w => [[8, 1], { wait: w }, [9, 1], [15, 4], [9, 4], [9, 1], V]],
+  [() => [[2, 6]], () => [[7, 8], { whistle: 1 }], w => [[7, 1], { wait: w }, [16, 4], V]],
+  [(w, u) => [{ wait: w }, [12, 1], { wait: u }, [16, 3], [12, 1], V], (w, u) => [{ wait: w }, [1, 8], [12, 8], [16, 6], [12, 8], { wait: u }, [1, 8], V]],
+  [w => [[5, 4], { wait: w }, [8, 7]], (w, u) => [[5, 4], { wait: w }, [15, 4], { wait: u }, V]],
+  [() => [[2, 6]], w => [[5, 4], { wait: w }, [8, 6]], w => [[5, 4], { wait: w }, [7, 8], { whistle: 1 }],
+    (w, u) => [[5, 4], { wait: w }, [15, 1], { wait: u }, [15, 8], V]],
+  // Geheimlabor
+  [() => [[2, 7]], () => [[5, 4], [15, 4], [9, 4], V]],
+  [() => [[2, 7]], () => [[14, 6], V]],
+  [() => [[2, 4], [8, 7]], (w, u) => [[2, 4], [7, 2], { wait: w }, [14, 7], { wait: u }, [13, 2], [7, 4], V]],
+  [w => [[5, 4], { wait: w }, [11, 8]], (w, u) => [[5, 4], { wait: w }, [15, 4], { wait: u }, V]],
+  [() => [[5, 4], [13, 1], [14, 4], V], w => [{ wait: w / 4 }, [1, 6], [5, 6], [13, 8], [14, 6], [1, 6], V]],
+  [() => [[2, 6]], w => [[5, 4], { wait: w }, [9, 6]], (w, u) => [[5, 4], { wait: w }, [9, 2], [15, 1], [15, 4], { wait: u }, V],
+    (w, u) => [[5, 4], { wait: w }, [15, 8], { wait: u }, V]],
 ];
+// Sucht Wartezeiten, mit denen alles klappt. Vom letzten Durchlauf zählt der schnellste Versuch.
 function solve(g, plans, i = 0) {
-  for (const w of W) for (const u of plans[i].length > 1 ? W : [0]) {
+  let best = null;
+  for (const w of plans[i].length ? W : [0]) for (const u of plans[i].length > 1 ? W : [0]) {
     const s = run(g, plans[i](w, u));
-    if (i === plans.length - 1) { if (s === 'won') return [[w, u, (g.t / 60).toFixed(1) + 's']]; g.restart(); }
-    else if (s === 'run' && g.commit()) {
+    if (process.env.LOG && g.level.name === process.env.LOG) console.log(i, w, u, s, g.t, g.player.x.toFixed(1), g.player.y.toFixed(1), g.by && (g.by.type || 'echo'));
+    if (i === plans.length - 1) {
+      if (s === 'won' && (!best || g.t < best.t)) best = { t: g.t, how: [[w, u]] };
+      g.restart();
+    } else if (s === 'run' && g.commit()) {
       const r = solve(g, plans, i + 1);
-      if (r) return [[w, u], ...r];
+      if (r) return { t: r.t, how: [[w, u], ...r.how] };
       g.undo();
     } else g.restart();
-    if (!plans[i].length) break;
   }
-  return null;
+  return best;
 }
 let bad = 0;
 LEVELS.forEach((l, i) => {
   assert(l.map.every(r => r.length === l.map[0].length), l.name + ': Zeilen ungleich lang');
   const r = solve(new Game(l), PLANS[i]);
-  console.log(r ? 'ok  ' : 'FEHL', i + 1, l.name, JSON.stringify(r));
+  const t = r && Math.ceil(r.t / 6) / 10;
+  console.log(r ? 'ok  ' : 'FEHL', WORLDS[l.world].name, l.nr, l.name, t + 's', JSON.stringify(r?.how));
+  if (r && t > l.par) { bad++; console.log('FEHL Par zu knapp: Bot braucht ' + t); }
   if (!r) bad++;
 });
 { // Ohne sich wegzudrehen, sieht dich das Echo in Level 2.
@@ -102,8 +133,39 @@ check('Versionsnummern in index.html und main.js passen zusammen', () => {
   const v = read('js/main.js').match(/VERSION = '(.+?)'/)[1];
   assert.equal(html.match(/name="version" content="(.+?)"/)[1], v);
   const own = [...html.matchAll(/(?:src|href)="((?:js|lib|style)[^"]*)"/g)].map(m => m[1]);
-  assert.equal(own.length, 7);
+  assert.equal(own.length, 9);
   for (const f of own) { assert.equal(f.split('?v=')[1], v, f); assert(fs.existsSync(__dirname + '/../' + f.split('?')[0]), f); }
+});
+check('Zeitnot ist allein nicht zu schaffen', () => {
+  const l = LEVELS.find(l => l.name === 'Zeitnot');
+  for (const c of [[[5, 4], [13, 1], [14, 4], [5, 6], [13, 8], [14, 6], V], [[5, 6], [13, 8], [14, 6], [5, 4], [13, 1], [14, 4], V]])
+    assert.equal(run(new Game(l), c), 'timeout');
+});
+check('Boss läuft einem Echo nach, Kamera geht mit der Platte aus', () => {
+  const g = new Game(LEVELS.find(l => l.name === 'Der Boss'));
+  run(g, [[7, 5]]); g.commit(); run(g, [{ wait: 6 }]);
+  assert(g.guards[0].x < 9.5, 'Boss steht noch bei ' + g.guards[0].x);
+  const h = new Game(LEVELS.find(l => l.name === 'Blinder Fleck'));
+  h.step({}); assert(!h.guards[0].off); run(h, [[2, 7], { wait: .1 }]); assert(h.guards[0].off);
+});
+check('Ränge, Münzen, Welten und Shop', () => {
+  const M = require('../js/meta.js'), l = LEVELS[0], hz = Game.HZ;
+  assert.deepEqual([1, 1.2, 1.6, 2.4].map(f => M.rank(l, l.par * f * hz).stars), [4, 3, 2, 1]);
+  const s = M.load(null);
+  let r = M.finish(s, l, l.par * 1.6 * hz); assert.equal(r.coins, 100); assert(r.record);
+  r = M.finish(s, l, l.par * 1.2 * hz); assert.equal(r.coins, 50); assert.equal(s.coins, 150);
+  r = M.finish(s, l, l.par * 2 * hz); assert.equal(r.coins, 10); assert(!r.record); assert.equal(s.top[l.name].length, 3);
+  assert(M.worldOpen(s, 0) && !M.worldOpen(s, 1));
+  assert(M.levelOpen(s, LEVELS[1]) && !M.levelOpen(s, LEVELS[2]));
+  assert.equal(M.buy(s, 'zylinder'), true); assert.equal(s.skin.hat, 'zylinder'); assert.equal(s.coins, 20);
+  assert.equal(M.buy(s, 'wikinger'), false); assert.equal(M.buy(s, 'krone'), false);
+  let last; for (const x of WORLDS[0].levels) last = M.finish(s, x, x.time * hz) && last || M.owns(s, 'krone');
+  assert(M.owns(s, 'krone') && M.worldOpen(s, 1));
+  // Alte Spielstände (nur Bestzeiten) behalten alles und bekommen ihre Münzen nachträglich.
+  const old = M.load(JSON.stringify({ best: { 'Aufwärmen': 620 }, mute: true, view: '2d' }));
+  assert.equal(old.coins, 150); assert.equal(old.mute, true); assert.equal(old.view, '2d'); assert.equal(old.best['Aufwärmen'], 620);
+  for (const bad of ['{', '5', '{"best":3,"coins":"x","own":7,"skin":{"hat":"nix"}}']) { const b = M.load(bad); assert.equal(b.coins, 0); assert.equal(b.skin.hat, 'muetze'); }
+  for (const w of WORLDS) assert(M.ITEMS.some(i => i.id === w.prize && i.prize));
 });
 console.log(bad ? bad + ' Level ungelöst' : 'Alle Level lösbar, alle Prüfungen bestanden');
 process.exit(bad ? 1 : 0);

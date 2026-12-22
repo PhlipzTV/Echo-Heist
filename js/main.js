@@ -1,5 +1,5 @@
 // Ablauf, Eingabe und Ton. Regeln: engine.js, Grafik: view3d.js und view2d.js.
-const VERSION = '3';
+const VERSION = '4';
 if (document.querySelector('meta[name=version]')?.content !== VERSION) {
   // Der Browser hat eine alte Seite mit neuen Skripten gemischt: einmal frisch laden.
   let tried = true;
@@ -8,11 +8,12 @@ if (document.querySelector('meta[name=version]')?.content !== VERSION) {
 } else {
   const $ = id => document.getElementById(id);
   const HZ = Game.HZ;
-  const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
-  let save = {};
-  try { save = JSON.parse(localStorage.getItem('echo-heist') || '{}') || {}; } catch {}
-  save.best = save.best || {};
+  let raw = null;
+  try { raw = localStorage.getItem('echo-heist'); } catch {}
+  const save = Meta.load(raw), calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
   const store = () => { try { localStorage.setItem('echo-heist', JSON.stringify(save)); } catch {} };
+  const keys = new Set();
+  let look = Meta.look(save), screen = 'menu', dust = [], dustT = 0;
 
   let lvl = 0, game, mode = 'ready', fx = [], rewind = null, whistleNext = false, clock = 0, shake = 0;
   // mode: ready (wartet auf erste Eingabe), run, rewind, over
@@ -36,6 +37,8 @@ if (document.querySelector('meta[name=version]')?.content !== VERSION) {
     won() { [523, 659, 784, 1047].forEach((f, i) => tone(f, f, .3, 'triangle', .13, i * .11)); },
     caught() { tone(700, 180, .5, 'sawtooth', .08); }, laser() { tone(1500, 100, .4, 'sawtooth', .08); },
     paradox() { tone(200, 1400, .3, 'square', .05); tone(1400, 60, .5, 'square', .05, .3); },
+    portal() { tone(300, 1200, .22, 'sine', .12); tone(1200, 500, .2, 'sine', .08, .12); },
+    buy() { [660, 880, 1320].forEach((f, i) => tone(f, f, .12, 'square', .05, i * .08)); },
     timeout() { tone(300, 200, .4, 'triangle', .14); },
     rewind() { tone(150, 1500, .6, 'sawtooth', .05); },
   };
@@ -44,14 +47,85 @@ if (document.querySelector('meta[name=version]')?.content !== VERSION) {
   }
 
   // ---------- Oberfläche ----------
+  // Bilder der Welten in der Levelauswahl, Licht kommt von links.
+  const ART = {
+    museum: `<svg viewBox="0 0 320 170" aria-hidden="true"><path d="M20 62 160 8l140 54v14H20z" fill="#cfe5d8"/><path d="M160 8l140 54v14H160z" fill="#a9cbbd"/><path d="M160 24l62 32H98z" fill="#4d9a95"/>${[40, 96, 200, 256].map(x => `<path d="M${x} 82h26v62h-26z" fill="#e9f3e6"/><path d="M${x + 16} 82h10v62h-10z" fill="#a9cbbd"/>`).join('')}<path d="M138 92h46v52h-46z" fill="#07191d"/><path d="M147 108l8-9h14l8 9-15 22z" fill="#7fe9ff"/><path d="M162 108l15 0-15 22z" fill="#3fb4d6"/><path d="M12 144h296v10H12zM0 154h320v16H0z" fill="#cfe5d8"/></svg>`,
+    bank: `<svg viewBox="0 0 320 170" aria-hidden="true"><path d="M60 0h260v170H60z" fill="#59616c"/><circle cx="196" cy="86" r="78" fill="#2a2f36"/><circle cx="190" cy="84" r="72" fill="#aab4bc"/><path d="M190 12a72 72 0 0 1 0 144z" fill="#8a959e"/><circle cx="190" cy="84" r="50" fill="#d3dadf"/><path d="M190 34a50 50 0 0 1 0 100z" fill="#b4bec6"/>${[0, 45, 90, 135, 180, 225, 270, 315].map(a => `<circle cx="190" cy="23" r="5" fill="#40484f" transform="rotate(${a + 20} 190 84)"/>`).join('')}<g fill="none" stroke="#e8c878" stroke-width="8"><circle cx="190" cy="84" r="22"/><path d="M190 48v72M159 66l62 36M159 102l62-36"/></g><path d="M14 170l12-28h44l12 28zM74 170l12-28h44l12 28zM44 140l12-28h44l12 28z" fill="#ffc93c"/><path d="M70 142l12 28h-14l-10-28zM130 142l12 28h-14l-10-28zM100 112l12 28H98l-10-28z" fill="#c98a1c"/></svg>`,
+    villa: `<svg viewBox="0 0 320 170" aria-hidden="true"><path d="M96 170c4-46 30-62 74-62s72 16 78 62z" fill="#23232b"/><path d="M172 108c44 0 70 16 76 62h-60z" fill="#15151b"/><path d="M146 108l26 44 24-44-24 8z" fill="#f6efdc"/><path d="M165 120h13l5 42-12 8-11-8z" fill="#d2323c"/><path d="M138 62h66v34c0 16-14 26-33 26s-33-10-33-26z" fill="#e6b48c"/><path d="M178 62h26v34c0 16-10 26-26 26z" fill="#c78f68"/><path d="M92 58c30 14 128 14 158 0 4 12-30 22-79 22s-83-10-79-22z" fill="#f1ece0"/><path d="M126 60c0-34 12-52 28-52 8 0 10 5 17 5s9-5 17-5c16 0 28 18 28 52-24 7-66 7-90 0z" fill="#f1ece0"/><path d="M126 60c1-6 1-10 2-14 26 6 60 6 86 0 1 4 1 8 2 14-24 7-66 7-90 0z" fill="#c22f45"/><path d="M186 100h40v7h-40z" fill="#7a4a22"/><path d="M226 100h8v7h-8z" fill="#ff7a3a"/><path d="M234 98c14-8 2-18 14-28s2-18 10-28" fill="none" stroke="#d8c3c6" stroke-width="5" stroke-linecap="round" opacity=".6"/></svg>`,
+    labor: `<svg viewBox="0 0 320 170" aria-hidden="true"><path d="M150 158h120v12H150z" fill="#5a6a8f"/><ellipse cx="210" cy="82" rx="56" ry="78" fill="#27314d"/><ellipse cx="210" cy="82" rx="46" ry="68" fill="#5fe8ff"/><ellipse cx="214" cy="84" rx="34" ry="54" fill="#2fa8d8"/><ellipse cx="218" cy="86" rx="21" ry="37" fill="#1b5fa8"/><ellipse cx="221" cy="88" rx="9" ry="18" fill="#0c1022"/><path d="M58 40h36v44l34 66c5 12-2 20-14 20H38c-12 0-19-8-14-20l34-66z" fill="#c9d8ea"/><path d="M46 112h60l20 40c3 8-2 12-9 12H35c-7 0-12-4-9-12z" fill="#6ff0b4"/><path d="M76 112h30l20 40c3 8-2 12-9 12H76z" fill="#36c188"/><path d="M52 32h48v11H52z" fill="#eef6ff"/><circle cx="60" cy="134" r="7" fill="#d6ffea"/><circle cx="88" cy="146" r="5" fill="#d6ffea"/><circle cx="76" cy="122" r="4" fill="#d6ffea"/></svg>`,
+  };
   let toastT;
   function toast(s) { const t = $('toast'); t.textContent = s; t.classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('on'), 2200); }
   const sec = n => (n / HZ).toFixed(1).replace('.', ',') + ' s';
-  function drawLevels() {
-    $('levels').innerHTML = LEVELS.map((l, i) =>
-      `<button ${i === lvl ? 'aria-current="true"' : ''} class="${save.best[l.name] ? 'done' : ''}" aria-label="Level ${i + 1}: ${l.name}${save.best[l.name] ? ', geschafft' : ''}">${i + 1}</button>`).join('');
-    [...$('levels').children].forEach((b, i) => b.onclick = () => load(i));
+  const fmt = n => n.toLocaleString('de-DE');
+  const STAR = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 1.8l3.1 6.6 7.2.9-5.3 5 1.4 7.1L12 17.9l-6.4 3.5L7 14.3 1.7 9.3l7.2-.9z"/></svg>';
+  const COIN = '<i class="coin" aria-hidden="true"></i>';
+  const starRow = n => `<span class="stars${n > 3 ? ' leg' : ''}">` + [1, 2, 3].map(i => `<span class="${i <= n ? 'on' : ''}">${STAR}</span>`).join('') + '</span>';
+  function drawWallet() {
+    $('mystars').innerHTML = STAR + `${Meta.allStars(save)}<small>/${LEVELS.length * 3}</small><span class="sr"> Sterne</span>`;
+    $('mycoins').innerHTML = COIN + fmt(save.coins) + '<span class="sr"> Münzen</span>';
   }
+  function show(name) {
+    screen = name;
+    for (const n of ['menu', 'shop', 'play']) $(n).hidden = n !== name;
+    document.body.classList.toggle('playing', name === 'play');
+    $('home').hidden = name === 'menu'; $('toshop').hidden = name === 'shop';
+    const ui = name === 'play' ? WORLDS[LEVELS[lvl].world].ui : WORLDS[0].ui, R = document.documentElement.style;
+    ['--bg', '--deep', '--line'].forEach((v, i) => R.setProperty(v, ui[i]));
+    R.setProperty('--echo', look.echo.c[0]);
+    keys.clear(); drawWallet();
+    if (name !== 'play') $('panel').hidden = true;
+    if (name === 'menu') drawMenu();
+    if (name === 'shop') openShop();
+    scrollTo(0, 0);
+  }
+  // ---------- Levelauswahl ----------
+  function drawMenu() {
+    $('menu').innerHTML = WORLDS.map((w, i) => {
+      const open = Meta.worldOpen(save, i), miss = w.stars - Meta.allStars(save), prize = Meta.item(w.prize), won = Meta.owns(save, w.prize);
+      return `<section class="world${open ? '' : ' shut'}" style="--bg:${w.ui[0]};--deep:${w.ui[1]};--line:${w.ui[2]};--wall:${w.wall};--trim:${w.trim}"><div class="in">
+        <div class="head"><div><h2>${w.name}</h2><p>${open ? w.text : `Noch ${miss} ${miss === 1 ? 'Stern' : 'Sterne'}, dann geht es hier weiter.`}</p>
+        <p class="prize"><b class="count">${STAR}${Meta.worldStars(save, i)}/${w.levels.length * 3}</b> ${won ? `${prize.name} gehört dir` : `Alle Level geschafft: ${prize.name}`}</p></div>${ART[w.id]}</div>
+        <div class="grid">${w.levels.map(l => {
+          const b = save.best[l.name], ok = Meta.levelOpen(save, l);
+          return `<button data-l="${LEVELS.indexOf(l)}" ${ok ? '' : 'disabled'} class="${b ? 'done' : ''}"><b>${l.nr}</b><span class="nm">${l.name}</span>${b ? starRow(Meta.rank(l, b).stars) + `<span class="t">${sec(b)}</span>` : `<span class="t">${ok ? 'Neu' : 'Gesperrt'}</span>`}</button>`;
+        }).join('')}</div></div></section>`;
+    }).join('');
+  }
+  $('menu').addEventListener('click', e => { const b = e.target.closest('[data-l]'); if (b) load(+b.dataset.l); });
+  // ---------- Shop ----------
+  let pick = null, preview = null, noPreview = false;
+  const tryOn = () => ({ ...look, ...(pick && { [pick.kind]: pick }) });
+  function openShop() {
+    pick = null;
+    if (!preview && !noPreview) try { preview = Preview3D($('preview')); } catch (e) { noPreview = true; $('preview').hidden = true; }
+    drawShop();
+  }
+  function drawShop() {
+    preview?.set(tryOn());
+    $('items').innerHTML = Meta.KINDS.map(([k, name]) => `<h3>${name}</h3><div class="wares">` + Meta.ITEMS.filter(i => i.kind === k).map(i => {
+      const own = Meta.owns(save, i.id), on = save.skin[k] === i.id;
+      const state = on ? 'Angelegt' : own ? 'Gehört dir' : i.prize ? `Preis: ${WORLDS.find(w => w.id === i.prize).name}` : COIN + fmt(i.cost);
+      return `<button data-i="${i.id}" aria-pressed="${(pick ? pick.id === i.id : false)}" class="${on ? 'on' : ''}${own ? ' own' : ''}"><i class="sw" style="background:${i.c.length > 1 ? `linear-gradient(135deg,${i.c.map((c, n) => `${c} ${n * 100 / i.c.length}% ${(n + 1) * 100 / i.c.length}%`).join(',')})` : i.c[0]}"></i><span>${i.name}</span><small>${state}</small></button>`;
+    }).join('') + '</div>').join('');
+    const a = $('act'), i = pick;
+    if (!i) { $('what').textContent = 'Tipp etwas an, um es anzuprobieren.'; a.hidden = true; return; }
+    const own = Meta.owns(save, i.id), on = save.skin[i.kind] === i.id, less = i.cost - save.coins;
+    a.hidden = on || !!(i.prize && !own); a.disabled = !own && less > 0;
+    a.innerHTML = own || i.prize ? 'Anlegen' : `Kaufen für ${COIN}${fmt(i.cost)}`;
+    $('what').textContent = i.name + (on ? ' ist angelegt.' : own ? ' gehört dir.' : i.prize ? `: Schaffe dafür alle Level in „${WORLDS.find(w => w.id === i.prize).name}“.` : less > 0 ? `: Dir fehlen noch ${fmt(less)} Münzen.` : '');
+  }
+  $('items').addEventListener('click', e => {
+    const b = e.target.closest('[data-i]'); if (!b) return;
+    pick = Meta.item(b.dataset.i); drawShop();
+    $('items').querySelector(`[data-i="${pick.id}"]`).focus({ preventScroll: true });
+  });
+  $('act').addEventListener('click', () => {
+    if (!pick) return;
+    if (Meta.owns(save, pick.id)) Meta.wear(save, pick.id); else if (Meta.buy(save, pick.id)) SND.buy(); else return;
+    look = Meta.look(save); store(); drawWallet(); drawShop();
+    document.documentElement.style.setProperty('--echo', look.echo.c[0]);
+  });
   function drawTracks() {
     const L = game.level, pc = n => (n / game.limit * 100) + '%';
     let h = '';
@@ -66,8 +140,8 @@ if (document.querySelector('meta[name=version]')?.content !== VERSION) {
     drawTime();
   }
   function drawTime() { $('bar').style.width = game.t / game.limit * 100 + '%'; $('left').textContent = sec(game.limit - game.t); }
-  function panel(title, text, btns) {
-    $('ptitle').textContent = title; $('ptext').textContent = text;
+  function panel(title, text, btns, extra = '') {
+    $('ptitle').textContent = title; $('ptext').textContent = text; $('pextra').innerHTML = extra;
     $('pbtns').innerHTML = '';
     btns.forEach(([label, fn], i) => {
       const b = document.createElement('button'); b.textContent = label; b.onclick = fn; if (!i) b.className = 'hot';
@@ -78,15 +152,18 @@ if (document.querySelector('meta[name=version]')?.content !== VERSION) {
   }
   let primary = null;
   function load(i) {
+    if (!Meta.levelOpen(save, LEVELS[i])) return show('menu');
     lvl = i; game = new Game(LEVELS[i]); $('toast').classList.remove('on');
-    $('hint').textContent = `${i + 1}. ${LEVELS[i].name}: ${LEVELS[i].hint}`;
-    drawLevels(); view.build(game); fresh();
+    const l = LEVELS[i];
+    $('lname').textContent = `${WORLDS[l.world].name} ${l.nr}: ${l.name}`; $('hint').textContent = l.hint;
+    show('play'); if (!view) setView(save.view === '2d' ? '2d' : '3d'); else rebuild();
+    fresh();
   }
   function fresh() {
-    mode = 'ready'; fx = []; rewind = null; whistleNext = false; primary = null; acc = 0;
+    mode = 'ready'; fx = []; dust = []; rewind = null; whistleNext = false; primary = null; acc = 0;
     $('panel').hidden = true; drawTracks();
     $('ready').hidden = false;
-    $('stage').focus({ preventScroll: true });
+    if (screen === 'play') $('stage').focus({ preventScroll: true });
   }
   function restart() { if (mode === 'rewind') return; game.restart(); fresh(); }
   function undo() { if (mode === 'rewind' || !game.echoes.length) return; game.undo(); fresh(); toast('Letztes Echo gelöscht'); }
@@ -110,26 +187,31 @@ if (document.querySelector('meta[name=version]')?.content !== VERSION) {
     const retry = ['Nochmal', restart], un = ['Letztes Echo löschen', undo];
     const fail = game.echoes.length ? [retry, un] : [retry];
     if (s === 'won') {
-      const name = game.level.name, b = save.best[name], n = game.echoes.length;
-      const better = !b || game.t < b; if (better) save.best[name] = game.t;
-      store(); drawLevels();
-      const last = lvl === LEVELS.length - 1;
-      panel(last ? 'Der große Coup ist geglückt!' : 'Beute gesichert!',
-        `${sec(game.t)} mit ${n} ${n === 1 ? 'Echo' : 'Echos'}. ` + (better ? 'Neue Bestzeit!' : `Bestzeit: ${sec(b)}.`),
-        [last ? ['Von vorn', () => load(0)] : ['Nächstes Level', () => load(lvl + 1)], ['Nochmal', restart]]);
+      const l = game.level, f = Meta.finish(save, l, game.t), n = game.echoes.length, next = LEVELS[lvl + 1];
+      store(); drawWallet();
+      const up = [...Meta.RANKS].reverse().find(r => r.stars === f.rank.stars + 1);
+      const btns = [['Nochmal', restart], ['Levelauswahl', () => show('menu')]];
+      if (next && Meta.levelOpen(save, next)) btns.unshift([next.world !== l.world ? `Weiter: ${WORLDS[next.world].name}` : 'Nächstes Level', () => load(lvl + 1)]);
+      panel(f.rank.stars > 3 ? 'Legendär!' : `${f.rank.name}!`, `${sec(game.t)} mit ${n} ${n === 1 ? 'Echo' : 'Echos'}` + (f.record ? ', neue Bestzeit' : ''), btns,
+        starRow(f.rank.stars) + `<p class="gain">${COIN}+${f.coins} Münzen</p>`
+        + f.prizes.map(p => `<p class="won">Welt geschafft! Du bekommst: ${p.name}</p>`).join('')
+        + (up ? `<p>${up.name} gibt es ab ${sec(Math.floor(Meta.limit(l, up)))}</p>` : '')
+        + `<ol aria-label="Deine Bestenliste">${save.top[l.name].map((t, i) => `<li${i + 1 === f.place ? ' class="me"' : ''}>${sec(t)}<span>${Meta.rank(l, t).name}</span></li>`).join('')}</ol>`);
     } else if (s === 'timeout' && game.echoes.length < game.level.echoes) startRewind();
     else if (s === 'timeout') panel('Zeit um!', 'Alle Echos sind schon verbraucht.', fail);
     else if (s === 'paradox') panel('Zeitparadox!', 'Ein Echo hat dich gesehen.', fail);
     else if (s === 'laser') panel('Alarm!', 'Du bist in einen Laser gelaufen.', fail);
-    else panel('Erwischt!', 'Eine Wache hat dich entdeckt.', fail);
+    else panel('Erwischt!', { cam: 'Eine Kamera hat dich gefilmt.', dog: 'Der Hund hat dich gewittert.', boss: 'Der Boss persönlich hat dich entdeckt.' }[game.by?.type] || 'Eine Wache hat dich entdeckt.', fail);
   }
 
   // ---------- Eingabe ----------
-  const keys = new Set(), stick = { dx: 0, dy: 0 };
+  const stick = { dx: 0, dy: 0 };
   const DIR = { ArrowLeft: [-1, 0], KeyA: [-1, 0], ArrowRight: [1, 0], KeyD: [1, 0], ArrowUp: [0, -1], KeyW: [0, -1], ArrowDown: [0, 1], KeyS: [0, 1] };
   addEventListener('keydown', e => {
     if (e.ctrlKey || e.metaKey || e.altKey) return;
     wake();
+    if (e.code === 'Escape' && screen !== 'menu') return show('menu');
+    if (screen !== 'play') return;
     if (DIR[e.code]) { keys.add(e.code); e.preventDefault(); return; }
     const onBtn = e.target.closest?.('button');
     if (e.repeat || (onBtn && (e.code === 'Space' || e.code === 'Enter'))) return;
@@ -148,6 +230,7 @@ if (document.querySelector('meta[name=version]')?.content !== VERSION) {
   const bind = (id, fn) => $(id).addEventListener('click', e => { fn(); if (e.detail) $(id).blur(); });
   bind('jump', jump); bind('whistle', whistle); bind('again', restart); bind('undo', undo);
   const muteLabel = () => { $('mute').textContent = save.mute ? 'Ton aus' : 'Ton an'; $('mute').setAttribute('aria-pressed', !!save.mute); };
+  bind('home', () => show('menu')); bind('title', () => show('menu')); bind('toshop', () => show('shop'));
   bind('mute', () => { save.mute = !save.mute; store(); muteLabel(); });
   {
     const s = $('stick'), nub = s.firstElementChild;
@@ -189,25 +272,39 @@ if (document.querySelector('meta[name=version]')?.content !== VERSION) {
     $('mode').textContent = k === '3d' ? '2D-Ansicht' : '3D-Ansicht';
     $('mode').hidden = no3d; $('cam').hidden = k !== '3d';
     camLabel();
+    rebuild();
+  }
+  function rebuild() {
     if (!game) return;
-    try { view.build(game); } catch (e) { if (k !== '3d') throw e; drop3D(e); }
+    try { view.build(game, look); } catch (e) { if (kind !== '3d') throw e; drop3D(e); }
   }
   const camLabel = () => { views['3d']?.near(!!save.near); $('cam').firstChild.textContent = save.near ? 'Überblick ' : 'Nahkamera '; };
   const toggleCam = () => { if (kind !== '3d') return; save.near = !save.near; store(); camLabel(); };
   bind('mode', () => { save.view = kind === '3d' ? '2d' : '3d'; store(); setView(save.view); });
   bind('cam', toggleCam);
+  const echoColor = () => look.echo.rainbow ? `#${[0, 2.1, 4.2].map(o => Math.round(178 + 77 * Math.sin((calm ? 1 : clock * 1.6) + o)).toString(16).padStart(2, '0')).join('')}` : look.echo.c[0];
   const paint = i => {
-    const s = { clock, calm, mode, shake, rewind, fx, walking: mode === 'run' && Math.hypot(i.dx, i.dy) > .1 };
+    const s = { echo: echoColor(), dust, clock, calm, mode, shake, rewind, fx, walking: mode === 'run' && Math.hypot(i.dx, i.dy) > .1 };
     try { view.draw(s); } catch (e) { if (kind !== '3d') throw e; drop3D(e); view.draw(s); }
   };
-  const sized = new ResizeObserver(() => { if (game && $('stage').clientWidth) { view.build(game); paint(input()); } });
+  const sized = new ResizeObserver(() => { if (game && view && $('stage').clientWidth) { rebuild(); paint(input()); } });
 
   // ---------- Takt ----------
   let last = 0, acc = 0;
   function frame(now) {
     const dt = Math.min(.1, (now - last) / 1000 || 0); last = now; clock += dt;
+    if (screen !== 'play') {
+      if (screen === 'shop' && preview) { const l = tryOn(); const keep = look; look = l; const c = echoColor(); look = keep; preview.draw(clock, c, calm); }
+      return requestAnimationFrame(frame);
+    }
     shake = Math.max(0, shake - dt * 40);
     fx = fx.filter(f => (f.k += dt / f.d) < 1);
+    for (const d of dust) d.k += dt / .9;
+    dust = dust.filter(d => d.k < 1);
+    if (mode === 'run' && look.trail.shape && !calm && (dustT -= dt) <= 0) {
+      const p = game.player, q = game.rec[game.rec.length - 5];
+      if (q && Math.hypot(q.x - p.x, q.y - p.y) > .1) { dust.push({ x: p.x - Math.cos(p.f) * .25 + (Math.random() - .5) * .3, y: p.y - Math.sin(p.f) * .25 + (Math.random() - .5) * .3, k: 0 }); dustT = .07; }
+    }
     if (mode === 'rewind') { rewind.k += dt / .7; if (rewind.k >= 1) finishRewind(); }
     const i = input();
     if (mode === 'ready' && (i.dx || i.dy)) mode = 'run';
@@ -218,8 +315,8 @@ if (document.querySelector('meta[name=version]')?.content !== VERSION) {
         const s = game.step({ ...i, whistle: whistleNext }); whistleNext = false;
         for (const e of game.events) {
           SND[e.type]?.();
-          if (e.type === 'whistle') fx.push({ x: e.x, y: e.y, r: Game.GUARD.hear, k: 0, d: .8, c: '#f6efdc' });
-          if (e.type === 'loot' || e.type === 'deliver') fx.push({ x: e.x, y: e.y, r: 1.4, k: 0, d: .5, c: '#8ff0ff' });
+          if (e.type === 'whistle') fx.push({ x: e.x, y: e.y, r: Game.HEAR, k: 0, d: .8, c: '#f6efdc' });
+          if (e.type === 'loot' || e.type === 'deliver' || e.type === 'portal') fx.push({ x: e.x, y: e.y, r: 1.4, k: 0, d: .5, c: '#8ff0ff' });
         }
         if (s !== 'run') over(s);
       }
@@ -231,9 +328,10 @@ if (document.querySelector('meta[name=version]')?.content !== VERSION) {
   }
 
   const hot = window.claude?.hot;
-  hot?.snapshot?.(() => ({ lvl }));
+  hot?.snapshot?.(() => ({ lvl, screen }));
   const start = d => {
-    muteLabel(); setView(save.view === '2d' ? '2d' : '3d'); load(LEVELS[d?.lvl] ? d.lvl : 0);
+    muteLabel(); store();
+    if (d?.screen === 'play' && LEVELS[d.lvl]) load(d.lvl); else show(d?.screen === 'shop' ? 'shop' : 'menu');
     sized.observe($('stage')); window.echoHeistRuns = true; requestAnimationFrame(frame);
   };
   if (hot?.ready) hot.ready(start); else start(hot?.data);
