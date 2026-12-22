@@ -13,6 +13,7 @@ Schleichspiel, in dem du mit dir selbst zusammenarbeitest: Du stiehlst Diamanten
 | Pfeifen (lockt Wachen an) | Leertaste |
 | Durchlauf neu starten | R |
 | Letztes Echo löschen | Z |
+| Nahkamera an/aus (nur 3D) | C |
 
 Am Handy gibt es einen Steuerkreis und Tasten.
 
@@ -20,5 +21,7 @@ Am Handy gibt es einen Steuerkreis und Tasten.
 
 - `js/levels.js`: Level als Textkarten. Die Legende steht oben in der Datei.
 - `js/engine.js`: Spielregeln ohne Grafik, fester Takt von 60 Schritten pro Sekunde.
-- `js/main.js`: Grafik, Eingabe und Ton.
+- `js/view3d.js`: 3D-Ansicht mit three.js. `js/view2d.js`: Ansicht von oben, auch Ersatz ohne WebGL.
+- `js/main.js`: Ablauf, Eingabe und Ton.
+- `vendor/`: three.js 0.160.1 (MIT-Lizenz), liegt bei, damit das Spiel offline läuft.
 - `test/solve.js`: Ein Bot spielt jedes Level durch. Start mit `node test/solve.js`. Neue Level brauchen dort einen Eintrag in `PLANS`.
