@@ -1,5 +1,5 @@
 // Ablauf, Eingabe und Ton. Regeln: engine.js, Grafik: view3d.js und view2d.js.
-const VERSION = '4';
+const VERSION = '5';
 if (document.querySelector('meta[name=version]')?.content !== VERSION) {
   // Der Browser hat eine alte Seite mit neuen Skripten gemischt: einmal frisch laden.
   let tried = true;
@@ -10,7 +10,8 @@ if (document.querySelector('meta[name=version]')?.content !== VERSION) {
   const HZ = Game.HZ;
   let raw = null;
   try { raw = localStorage.getItem('echo-heist'); } catch {}
-  const save = Meta.load(raw), calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  let save = Meta.load(raw);
+  const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
   const store = () => { try { localStorage.setItem('echo-heist', JSON.stringify(save)); } catch {} };
   const keys = new Set();
   let look = Meta.look(save), screen = 'menu', dust = [], dustT = 0;
@@ -67,7 +68,7 @@ if (document.querySelector('meta[name=version]')?.content !== VERSION) {
   }
   function show(name) {
     screen = name;
-    for (const n of ['menu', 'shop', 'play']) $(n).hidden = n !== name;
+    for (const n of ['menu', 'shop', 'play', 'admin']) $(n === 'admin' ? 'adminpage' : n).hidden = n !== name;
     document.body.classList.toggle('playing', name === 'play');
     $('home').hidden = name === 'menu'; $('toshop').hidden = name === 'shop';
     const ui = name === 'play' ? WORLDS[LEVELS[lvl].world].ui : WORLDS[0].ui, R = document.documentElement.style;
@@ -77,6 +78,8 @@ if (document.querySelector('meta[name=version]')?.content !== VERSION) {
     if (name !== 'play') $('panel').hidden = true;
     if (name === 'menu') drawMenu();
     if (name === 'shop') openShop();
+    $('toadmin').hidden = !save.admin.on || name === 'admin';
+    if (name === 'admin') { sure = false; drawAdmin(); } else if (location.hash === '#admin') location.hash = '';
     scrollTo(0, 0);
   }
   // ---------- Levelauswahl ----------
@@ -93,6 +96,59 @@ if (document.querySelector('meta[name=version]')?.content !== VERSION) {
     }).join('');
   }
   $('menu').addEventListener('click', e => { const b = e.target.closest('[data-l]'); if (b) load(+b.dataset.l); });
+  // ---------- Admin-Bereich ----------
+  // Wirkt nur auf den Spielstand in diesem Browser, deshalb braucht er kein Passwort.
+  let sure = false;
+  function drawAdmin(note = '') {
+    const a = save.admin, sw = (id, on, name, text) => `<label class="sw2"><input type="checkbox" id="${id}" ${on ? 'checked' : ''}><span><b>${name}</b>${text}</span></label>`;
+    $('adminpage').innerHTML = `<h2>Admin-Bereich</h2><p>Gilt nur für dieses Gerät. Andere Spieler merken davon nichts.</p><p id="note" role="status">${note}</p>
+      <div class="cols"><section><h3>Testen</h3>
+        ${sw('a-all', a.all, 'Alle Level offen', 'Du kannst jedes Level sofort spielen.')}
+        ${sw('a-god', a.god, 'Unsichtbar', 'Wachen, Laser und Echos tun dir nichts.')}
+        <label class="row" for="a-speed">Tempo <select id="a-speed">${[[.5, 'Zeitlupe (0,5×)'], [1, 'Normal'], [2, 'Doppelt (2×)']].map(([v, n]) => `<option value="${v}" ${a.speed === v ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
+        <p class="dim">Mit „Unsichtbar“ oder geändertem Tempo zählen Läufe nicht fürs Ranking.</p></section>
+      <section><h3>Münzen und Shop</h3>
+        <div class="row"><label for="a-coins">Münzen</label><input id="a-coins" type="number" inputmode="numeric" min="0" max="999999" value="${save.coins}"><button data-a="coins">Setzen</button></div>
+        <div class="row"><button data-a="plus">1.000 Münzen dazu</button><button data-a="items">Alle Shop-Artikel geben</button></div></section>
+      <section><h3>Spielstand</h3>
+        <label for="a-data">Zum Sichern kopieren oder einen gesicherten Stand einfügen</label><textarea id="a-data" rows="3" spellcheck="false"></textarea>
+        <div class="row"><button data-a="copy">Kopieren</button><button data-a="load">Eingefügten Stand laden</button></div>
+        <div class="row"><button data-a="wipe" class="bad">${sure ? 'Wirklich alles löschen?' : 'Alles zurücksetzen'}</button><button data-a="hide">Admin-Knopf verstecken</button></div></section></div>
+      <h3>Level</h3><div class="wide"><table><thead><tr><th>Level</th><th>Bestzeit</th><th>Ziel</th><th></th></tr></thead><tbody>${LEVELS.map((l, i) =>
+        `<tr><td>${WORLDS[l.world].name} ${l.nr}<small>${l.name}</small></td><td>${save.best[l.name] ? sec(save.best[l.name]) + `<small>${Meta.rank(l, save.best[l.name]).name}</small>` : 'offen'}</td><td>${sec(l.par * HZ)}</td>
+        <td><button data-play="${i}" ${Meta.levelOpen(save, l) ? '' : 'disabled'} aria-label="${l.name} spielen">Spielen</button> <button data-clear="${i}" ${save.best[l.name] ? '' : 'disabled'} aria-label="${l.name} zurücksetzen">Leeren</button></td></tr>`).join('')}</tbody></table></div>`;
+    $('a-data').value = JSON.stringify(save);
+  }
+  function saved(note) { look = Meta.look(save); store(); drawWallet(); drawAdmin(note); }
+  $('adminpage').addEventListener('change', e => {
+    const a = save.admin, id = e.target.id;
+    if (id === 'a-all') a.all = e.target.checked; else if (id === 'a-god') a.god = e.target.checked; else if (id === 'a-speed') a.speed = +e.target.value; else return;
+    saved('Gespeichert.'); $(id).focus();
+  });
+  $('adminpage').addEventListener('click', e => {
+    const b = e.target.closest('button'); if (!b) return;
+    if (b.dataset.play) return load(+b.dataset.play);
+    if (b.dataset.clear) { const l = LEVELS[+b.dataset.clear]; Meta.clearLevel(save, l); return saved(`${l.name} ist zurückgesetzt.`); }
+    const act = b.dataset.a, was = sure; sure = false;
+    if (act === 'coins') { Meta.setCoins(save, +$('a-coins').value); saved(`Du hast jetzt ${fmt(save.coins)} Münzen.`); }
+    else if (act === 'plus') { Meta.setCoins(save, save.coins + 1000); saved(`Du hast jetzt ${fmt(save.coins)} Münzen.`); }
+    else if (act === 'items') { Meta.giveAll(save); saved('Alle Shop-Artikel gehören dir.'); }
+    else if (act === 'copy') {
+      const t = $('a-data'), say = s => { $('note').textContent = s; };
+      const hand = () => { t.focus(); t.select(); say('Der Text ist markiert, kopiere ihn mit Strg + C.'); };
+      if (navigator.clipboard?.writeText) navigator.clipboard.writeText(t.value).then(() => say('Spielstand kopiert.'), hand); else hand();
+    } else if (act === 'load') {
+      let ok = false; const t = $('a-data').value;
+      try { const j = JSON.parse(t); ok = !!j && typeof j === 'object' && typeof j.best === 'object' && 'coins' in j; } catch {}
+      if (!ok) { $('note').textContent = 'Das ist kein gültiger Spielstand. Es wurde nichts geändert.'; return; }
+      save = Meta.load(t); save.admin.on = true; muteLabel(); saved('Spielstand geladen.');
+    } else if (act === 'wipe') {
+      if (!was) { sure = true; drawAdmin('Tipp noch einmal auf den Knopf, um Sterne, Münzen und Artikel zu löschen.'); $('adminpage').querySelector('.bad').focus(); return; }
+      save = Meta.load(null); save.admin.on = true; muteLabel(); saved('Alles ist zurückgesetzt.');
+    } else if (act === 'hide') { save.admin.on = false; store(); show('menu'); }
+  });
+  const openAdmin = () => { if (location.hash !== '#admin') return false; save.admin.on = true; store(); show('admin'); return true; };
+  addEventListener('hashchange', openAdmin);
   // ---------- Shop ----------
   let pick = null, preview = null, noPreview = false;
   const tryOn = () => ({ ...look, ...(pick && { [pick.kind]: pick }) });
@@ -153,9 +209,10 @@ if (document.querySelector('meta[name=version]')?.content !== VERSION) {
   let primary = null;
   function load(i) {
     if (!Meta.levelOpen(save, LEVELS[i])) return show('menu');
-    lvl = i; game = new Game(LEVELS[i]); $('toast').classList.remove('on');
+    lvl = i; game = new Game(LEVELS[i]); game.god = save.admin.god; $('toast').classList.remove('on');
     const l = LEVELS[i];
     $('lname').textContent = `${WORLDS[l.world].name} ${l.nr}: ${l.name}`; $('hint').textContent = l.hint;
+    $('testing').hidden = !Meta.testing(save);
     show('play'); if (!view) setView(save.view === '2d' ? '2d' : '3d'); else rebuild();
     fresh();
   }
@@ -187,6 +244,8 @@ if (document.querySelector('meta[name=version]')?.content !== VERSION) {
     const retry = ['Nochmal', restart], un = ['Letztes Echo löschen', undo];
     const fail = game.echoes.length ? [retry, un] : [retry];
     if (s === 'won') {
+      if (Meta.testing(save)) return panel('Testlauf geschafft', `${sec(game.t)}. Zählt nicht fürs Ranking.`,
+        [...(LEVELS[lvl + 1] && Meta.levelOpen(save, LEVELS[lvl + 1]) ? [['Nächstes Level', () => load(lvl + 1)]] : []), ['Nochmal', restart], ['Admin-Bereich', () => show('admin')]]);
       const l = game.level, f = Meta.finish(save, l, game.t), n = game.echoes.length, next = LEVELS[lvl + 1];
       store(); drawWallet();
       const up = [...Meta.RANKS].reverse().find(r => r.stars === f.rank.stars + 1);
@@ -230,7 +289,7 @@ if (document.querySelector('meta[name=version]')?.content !== VERSION) {
   const bind = (id, fn) => $(id).addEventListener('click', e => { fn(); if (e.detail) $(id).blur(); });
   bind('jump', jump); bind('whistle', whistle); bind('again', restart); bind('undo', undo);
   const muteLabel = () => { $('mute').textContent = save.mute ? 'Ton aus' : 'Ton an'; $('mute').setAttribute('aria-pressed', !!save.mute); };
-  bind('home', () => show('menu')); bind('title', () => show('menu')); bind('toshop', () => show('shop'));
+  bind('home', () => show('menu')); bind('title', () => show('menu')); bind('toshop', () => show('shop')); bind('toadmin', () => show('admin'));
   bind('mute', () => { save.mute = !save.mute; store(); muteLabel(); });
   {
     const s = $('stick'), nub = s.firstElementChild;
@@ -309,7 +368,7 @@ if (document.querySelector('meta[name=version]')?.content !== VERSION) {
     const i = input();
     if (mode === 'ready' && (i.dx || i.dy)) mode = 'run';
     if (mode === 'run') {
-      acc += dt;
+      acc += dt * save.admin.speed;
       while (acc >= 1 / HZ && mode === 'run') {
         acc -= 1 / HZ;
         const s = game.step({ ...i, whistle: whistleNext }); whistleNext = false;
@@ -331,7 +390,7 @@ if (document.querySelector('meta[name=version]')?.content !== VERSION) {
   hot?.snapshot?.(() => ({ lvl, screen }));
   const start = d => {
     muteLabel(); store();
-    if (d?.screen === 'play' && LEVELS[d.lvl]) load(d.lvl); else show(d?.screen === 'shop' ? 'shop' : 'menu');
+    if (d?.screen === 'play' && LEVELS[d.lvl]) load(d.lvl); else if (!openAdmin()) show(['shop', 'admin'].includes(d?.screen) ? d.screen : 'menu');
     sized.observe($('stage')); window.echoHeistRuns = true; requestAnimationFrame(frame);
   };
   if (hot?.ready) hot.ready(start); else start(hot?.data);

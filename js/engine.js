@@ -220,8 +220,8 @@
       this.t++;
       if (this.loot.every(l => l.done)) return this.end('won');
 
-      const safe = this.inVan(p);
-      if (this.laserOn(this.tile(p.x, p.y))) return this.end('laser', p);
+      const safe = this.god || this.inVan(p); // god: Testmodus aus dem Admin-Bereich
+      if (!this.god && this.laserOn(this.tile(p.x, p.y))) return this.end('laser', p);
       for (const g of this.guards) {
         if (g.off) { g.alert = 0; continue; }
         const near = !safe && g.type !== 'cam' && Math.hypot(g.x - p.x, g.y - p.y) < .6;

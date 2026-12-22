@@ -21,6 +21,10 @@ Am Handy gibt es einen Steuerkreis und Tasten.
 
 26 Level in vier Welten: Museum, Bank, Mafia-Villa und Geheimlabor. Sterne schalten die nächste Welt frei. Der Rang hängt von der Zeit des letzten Durchlaufs ab: Legende bis zur Zielzeit (`par`), Gold bis zum 1,3-Fachen, Silber bis zum 1,7-Fachen, sonst Bronze. Für Ränge gibt es Münzen, mit denen man im Shop Hüte, Outfits, Echo-Farben, Vans und Spuren kauft. Alles wird nur im eigenen Browser gespeichert.
 
+## Admin-Bereich
+
+`#admin` an die Adresse hängen, zum Beispiel `index.html#admin`. Dort lassen sich alle Level öffnen, Münzen setzen, Artikel geben, Level unsichtbar oder in anderem Tempo testen und der Spielstand sichern. Das wirkt nur auf den eigenen Browser und ist kein Schutz: Wer die Adresse kennt, kann es für sich selbst auch öffnen.
+
 ## Aufbau
 
 Nach jeder Änderung an Skripten oder Styles die Versionsnummer erhöhen: `VERSION` in `js/main.js`, dazu `version` und alle `?v=` in `index.html`. Sonst mischen Browser alte und neue Dateien. `node test/solve.js` prüft das.
