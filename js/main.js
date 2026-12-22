@@ -1,5 +1,11 @@
 // Ablauf, Eingabe und Ton. Regeln: engine.js, Grafik: view3d.js und view2d.js.
-{
+const VERSION = '3';
+if (document.querySelector('meta[name=version]')?.content !== VERSION) {
+  // Der Browser hat eine alte Seite mit neuen Skripten gemischt: einmal frisch laden.
+  let tried = true;
+  try { tried = sessionStorage.getItem('echo-heist-v') === VERSION; sessionStorage.setItem('echo-heist-v', VERSION); } catch {}
+  if (!tried) fetch(location.href, { cache: 'reload' }).finally(() => location.reload());
+} else {
   const $ = id => document.getElementById(id);
   const HZ = Game.HZ;
   const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -25,6 +31,7 @@
     heard() { tone(420, 640, .12, 'square', .04, .15); },
     open() { tone(180, 320, .14, 'triangle', .16); }, close() { tone(300, 150, .14, 'triangle', .14); },
     loot() { [880, 1175, 1568].forEach((f, i) => tone(f, f, .16, 'triangle', .1, i * .07)); },
+    drop() { tone(500, 250, .15, 'triangle', .1); },
     deliver() { tone(660, 990, .2, 'triangle', .12); },
     won() { [523, 659, 784, 1047].forEach((f, i) => tone(f, f, .3, 'triangle', .13, i * .11)); },
     caught() { tone(700, 180, .5, 'sawtooth', .08); }, laser() { tone(1500, 100, .4, 'sawtooth', .08); },
@@ -166,10 +173,15 @@
 
   // ---------- Ansicht ----------
   const views = {};
-  let view, kind;
+  let view, kind, no3d = false;
+  function drop3D(why) {
+    if (no3d) return;
+    console.warn('3D nicht möglich, nutze 2D.', why);
+    no3d = true; setView('2d');
+  }
   function setView(k) {
     if (k === '3d' && !views['3d']) {
-      try { views['3d'] = View3D($('view3d')); } catch (e) { console.warn('Kein WebGL, nutze 2D.', e); k = '2d'; no3d = true; }
+      try { views['3d'] = View3D($('view3d'), drop3D); } catch (e) { console.warn('Kein WebGL, nutze 2D.', e); k = '2d'; no3d = true; }
     }
     if (k === '2d') views['2d'] ||= View2D($('view2d'));
     kind = k; view = views[k];
@@ -177,14 +189,17 @@
     $('mode').textContent = k === '3d' ? '2D-Ansicht' : '3D-Ansicht';
     $('mode').hidden = no3d; $('cam').hidden = k !== '3d';
     camLabel();
-    if (game) view.build(game);
+    if (!game) return;
+    try { view.build(game); } catch (e) { if (k !== '3d') throw e; drop3D(e); }
   }
-  let no3d = false;
   const camLabel = () => { views['3d']?.near(!!save.near); $('cam').firstChild.textContent = save.near ? 'Überblick ' : 'Nahkamera '; };
   const toggleCam = () => { if (kind !== '3d') return; save.near = !save.near; store(); camLabel(); };
   bind('mode', () => { save.view = kind === '3d' ? '2d' : '3d'; store(); setView(save.view); });
   bind('cam', toggleCam);
-  const paint = i => view.draw({ clock, calm, mode, shake, rewind, fx, walking: mode === 'run' && Math.hypot(i.dx, i.dy) > .1 });
+  const paint = i => {
+    const s = { clock, calm, mode, shake, rewind, fx, walking: mode === 'run' && Math.hypot(i.dx, i.dy) > .1 };
+    try { view.draw(s); } catch (e) { if (kind !== '3d') throw e; drop3D(e); view.draw(s); }
+  };
   const sized = new ResizeObserver(() => { if (game && $('stage').clientWidth) { view.build(game); paint(input()); } });
 
   // ---------- Takt ----------
@@ -219,7 +234,7 @@
   hot?.snapshot?.(() => ({ lvl }));
   const start = d => {
     muteLabel(); setView(save.view === '2d' ? '2d' : '3d'); load(LEVELS[d?.lvl] ? d.lvl : 0);
-    sized.observe($('stage')); requestAnimationFrame(frame);
+    sized.observe($('stage')); window.echoHeistRuns = true; requestAnimationFrame(frame);
   };
   if (hot?.ready) hot.ready(start); else start(hot?.data);
 }

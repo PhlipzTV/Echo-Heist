@@ -169,8 +169,11 @@
 
       for (const l of this.loot) {
         if (l.done) continue;
+        // Ein Echo, dessen Aufnahme zu Ende ist, lässt die Beute fallen. Sonst wäre sie für immer verloren.
+        const c = l.by ? this.ghosts[l.by - 1] : null;
+        if (c && c.still && !this.inVan(c)) { l.by = null; l.x = c.x; l.y = c.y; this.events.push({ type: 'drop' }); }
         if (l.by === null) {
-          const who = [p, ...this.ghosts].findIndex(a => Math.hypot(a.x - l.x, a.y - l.y) < .6);
+          const who = [p, ...this.ghosts].findIndex(a => !a.still && Math.hypot(a.x - l.x, a.y - l.y) < .6);
           if (who >= 0) { l.by = who; this.events.push({ type: 'loot', x: l.x, y: l.y }); }
         } else {
           const a = l.by === 0 ? p : this.ghosts[l.by - 1];
@@ -188,7 +191,7 @@
         if (near || g.alert >= GUARD.notice) return this.end('caught', g);
       }
       for (const e of this.ghosts) {
-        e.alert = !safe && this.sees(e, p, ECHO) ? e.alert + 1 : Math.max(0, e.alert - 1);
+        e.alert = !safe && !this.inVan(e) && this.sees(e, p, ECHO) ? e.alert + 1 : Math.max(0, e.alert - 1);
         if (e.alert >= ECHO.notice) return this.end('paradox', e);
       }
       if (this.t >= this.limit) return this.end('timeout');

@@ -2,11 +2,12 @@
 <html lang="de">
 <head>
 <meta charset="utf-8">
+<meta name="version" content="3">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Echo Heist</title>
 <meta name="claude:search" content="Echo Heist ist ein Schleich- und Rätselspiel im Browser, in 3D schräg von oben (auf Wunsch in 2D), in einem nächtlichen Museum. Du stiehlst Diamanten und springst in der Zeit zurück, damit deine früheren Durchläufe als Echos Türen aufhalten und Wachen ablenken. Acht Level, Tastatur und Touch. Zeitschleifen-Puzzle, stealth puzzle game, time loop.">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;800&family=Barlow:wght@400;600&display=swap">
-<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="style.css?v=3">
 </head>
 <body>
 <header>
@@ -43,17 +44,24 @@
     <h2>So geht der Coup</h2>
     <ul>
       <li>Lauf mit den Pfeiltasten oder WASD (am Handy mit dem Steuerkreis). Bring jeden Diamanten zum Van.</li>
-      <li>Ein Zeitsprung setzt alles auf Anfang. Dein Durchlauf läuft als pinkes Echo mit und bleibt am Ende dort stehen, wo du gesprungen bist.</li>
+      <li>Ein Zeitsprung setzt alles auf Anfang. Dein Durchlauf läuft als pinkes Echo mit und bleibt am Ende dort stehen, wo du gesprungen bist. Trägt es dann noch Beute, lässt es sie fallen.</li>
       <li>Wachen sehen und fangen nur dich, aber sie hören auch das Pfeifen deiner Echos.</li>
       <li>Sieht dich ein Echo, gibt es ein Zeitparadox. Nur im Van bist du vor allen Blicken sicher.</li>
     </ul>
   </section>
 </main>
-<script src="js/levels.js"></script>
-<script src="js/engine.js"></script>
-<script src="vendor/three.min.js"></script>
-<script src="js/view3d.js"></script>
-<script src="js/view2d.js"></script>
-<script src="js/main.js"></script>
+<script>
+// Startet das Spiel nicht, steht hier warum, statt nur ein leeres Feld zu zeigen.
+addEventListener('error', e => {
+  if (!e.message || window.echoHeistRuns) return;
+  document.getElementById('ready').textContent = 'Das Spiel konnte nicht starten. Bitte lade die Seite neu. (' + e.message + ')';
+});
+</script>
+<script src="js/levels.js?v=3"></script>
+<script src="js/engine.js?v=3"></script>
+<script src="lib/three.min.js?v=3"></script>
+<script src="js/view3d.js?v=3"></script>
+<script src="js/view2d.js?v=3"></script>
+<script src="js/main.js?v=3"></script>
 </body>
 </html>

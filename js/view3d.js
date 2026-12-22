@@ -1,8 +1,13 @@
 // 3D-Ansicht mit three.js. Kennt keine Regeln, zeigt nur den Spielstand.
 // Eine Kachel ist eine Einheit: Spiel-x wird x, Spiel-y wird z, y zeigt nach oben.
-function View3D(cv) {
+// fail(grund) wird gerufen, wenn das Gerät kein 3D-Bild zustande bringt.
+function View3D(cv, fail) {
   const COL = { a: '#ffd447', b: '#5fe0d0', c: '#c9a0ff' }, WALL = .85;
   const renderer = new THREE.WebGLRenderer({ canvas: cv, antialias: true });
+  cv.addEventListener('webglcontextlost', () => fail('Kontext verloren'));
+  // Kaputte Shader melden sich hier statt mit einem leeren Bild.
+  renderer.debug.onShaderError = () => { broken = true; };
+  let broken = false;
   renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   const scene = new THREE.Scene(); scene.background = new THREE.Color('#07191d');
   const camera = new THREE.PerspectiveCamera(32, 1.8, .1, 100);
@@ -285,6 +290,7 @@ function View3D(cv) {
     bang.visible = s.mode === 'over' && !!game.by; if (bang.visible) bang.position.set(game.by.x, 1.6, game.by.y);
     film(s, dt);
     renderer.render(scene, camera);
+    if (broken) fail('Shaderfehler');
   }
   return {
     build(g) { if (g !== game) { game = g; buildWorld(); } fit(); },

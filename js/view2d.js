@@ -1,6 +1,8 @@
 // Ansicht von oben, gezeichnet mit Canvas 2D. Kennt keine Regeln, zeigt nur den Spielstand.
 function View2D(cv) {
   const ctx = cv.getContext('2d'), COL = { a: '#ffd447', b: '#5fe0d0', c: '#c9a0ff' };
+  // Ältere Browser (z. B. Safari vor 16) kennen roundRect nicht.
+  CanvasRenderingContext2D.prototype.roundRect ||= function (x, y, w, h) { this.rect(x, y, w, h); };
   let T = 40, floor, game, clock, calm, mode, shake, rewind, fx, walking;
   function buildFloor() {
     const W = cv.clientWidth, dpr = Math.min(devicePixelRatio || 1, 2);
