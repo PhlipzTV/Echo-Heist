@@ -56,8 +56,8 @@
   const stars = (s, l) => s.best[l.name] ? Math.min(3, rank(l, s.best[l.name]).stars) : 0;
   const worldStars = (s, i) => WORLDS[i].levels.reduce((n, l) => n + stars(s, l), 0);
   const allStars = s => LEVELS.reduce((n, l) => n + stars(s, l), 0);
-  const worldOpen = (s, i) => allStars(s) >= WORLDS[i].stars;
-  const levelOpen = (s, l) => !!s.best[l.name] || worldOpen(s, l.world) && (l.nr === 1 || !!s.best[WORLDS[l.world].levels[l.nr - 2].name]);
+  const worldOpen = (s, i) => !!s.admin?.all || allStars(s) >= WORLDS[i].stars;
+  const levelOpen = (s, l) => !!s.admin?.all || !!s.best[l.name] || worldOpen(s, l.world) && (l.nr === 1 || !!s.best[WORLDS[l.world].levels[l.nr - 2].name]);
   const owns = (s, id) => item(id)?.cost === 0 || s.own.includes(id);
 
   function prizes(s) {
@@ -82,6 +82,13 @@
   }
   function wear(s, id) { if (!owns(s, id)) return false; s.skin[item(id).kind] = id; return true; }
 
+  // ---------- Admin-Bereich (wirkt nur auf den eigenen Spielstand) ----------
+  const giveAll = s => { s.own = ITEMS.filter(i => i.cost !== 0).map(i => i.id); };
+  const setCoins = (s, n) => { s.coins = Math.max(0, Math.min(999999, Math.floor(n) || 0)); };
+  const clearLevel = (s, l) => { for (const k of ['best', 'top', 'paid']) delete s[k][l.name]; };
+  // Testläufe zählen nicht fürs Ranking und bringen keine Münzen.
+  const testing = s => !!(s.admin?.god || (s.admin?.speed || 1) !== 1);
+
   // Liest einen Spielstand, auch alte oder kaputte.
   function load(text) {
     let r = {};
@@ -97,11 +104,13 @@
       else if (b > 0) { s.paid[n] = rank(l, b).coins; s.coins += s.paid[n]; }
     }
     if (Array.isArray(r.own)) s.own = r.own.filter(item);
+    const a = obj(r.admin);
+    s.admin = { on: !!a.on, all: !!a.all, god: !!a.god, speed: [.5, 1, 2].includes(a.speed) ? a.speed : 1 };
     prizes(s);
     for (const k in DEFAULT) { const id = obj(r.skin)[k]; if (item(id)?.kind === k && owns(s, id)) s.skin[k] = id; }
     return s;
   }
   const look = s => Object.fromEntries(Object.entries(s.skin).map(([k, id]) => [k, item(id)]));
-  const Meta = { RANKS, KINDS, ITEMS, item, rank, limit, stars, worldStars, allStars, worldOpen, levelOpen, owns, finish, buy, wear, load, look };
+  const Meta = { RANKS, KINDS, ITEMS, item, rank, limit, stars, worldStars, allStars, worldOpen, levelOpen, owns, finish, buy, wear, load, look, giveAll, setCoins, clearLevel, testing };
   if (node) module.exports = Meta; else root.Meta = Meta;
 })(this);

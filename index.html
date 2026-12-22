@@ -2,19 +2,19 @@
 <html lang="de">
 <head>
 <meta charset="utf-8">
-<meta name="version" content="4">
+<meta name="version" content="5">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Echo Heist</title>
 <meta name="claude:search" content="Echo Heist ist ein Schleich- und Rätselspiel im Browser in 3D oder 2D. Du raubst Museum, Bank, Mafia-Villa und Geheimlabor aus und springst in der Zeit zurück, damit deine früheren Durchläufe als Echos helfen. 26 Level in vier Welten, Ränge und Bestzeiten pro Level, Münzen und ein Shop für Hüte, Outfits, Vans und Echo-Farben. Zeitschleifen-Puzzle, stealth puzzle game.">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;800&family=Barlow:wght@400;600&display=swap">
-<link rel="stylesheet" href="style.css?v=4">
+<link rel="stylesheet" href="style.css?v=5">
 </head>
 <body>
 <header>
   <button id="home" hidden>Level</button>
   <h1><button id="title">Echo Heist</button></h1>
   <div id="wallet"><span id="mystars"></span><span id="mycoins"></span></div>
-  <div id="opts"><button id="toshop" class="gold">Shop</button><button id="mute" aria-pressed="false">Ton an</button></div>
+  <div id="opts"><button id="toadmin" hidden>Admin</button><button id="toshop" class="gold">Shop</button><button id="mute" aria-pressed="false">Ton an</button></div>
 </header>
 <main id="menu"></main>
 <main id="shop" hidden>
@@ -25,11 +25,13 @@
   </div>
   <div id="items"></div>
 </main>
+<main id="adminpage" hidden></main>
 <main id="play" hidden>
   <div id="bar2"><h2 id="lname"></h2>
     <button id="cam">Nahkamera <kbd>C</kbd></button>
     <button id="mode">2D-Ansicht</button>
   </div>
+  <p id="testing" hidden>Testmodus: Dieser Lauf zählt nicht fürs Ranking.</p>
   <p id="hint"></p>
   <div id="stage" tabindex="0" role="group" aria-label="Spielfeld">
     <canvas id="view3d"></canvas>
@@ -68,13 +70,13 @@ addEventListener('error', e => {
   document.getElementById('ready').textContent = 'Das Spiel konnte nicht starten. Bitte lade die Seite neu. (' + e.message + ')';
 });
 </script>
-<script src="js/levels.js?v=4"></script>
-<script src="js/meta.js?v=4"></script>
-<script src="js/engine.js?v=4"></script>
-<script src="lib/three.min.js?v=4"></script>
-<script src="js/models3d.js?v=4"></script>
-<script src="js/view3d.js?v=4"></script>
-<script src="js/view2d.js?v=4"></script>
-<script src="js/main.js?v=4"></script>
+<script src="js/levels.js?v=5"></script>
+<script src="js/meta.js?v=5"></script>
+<script src="js/engine.js?v=5"></script>
+<script src="lib/three.min.js?v=5"></script>
+<script src="js/models3d.js?v=5"></script>
+<script src="js/view3d.js?v=5"></script>
+<script src="js/view2d.js?v=5"></script>
+<script src="js/main.js?v=5"></script>
 </body>
 </html>

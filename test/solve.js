@@ -167,5 +167,14 @@ check('Ränge, Münzen, Welten und Shop', () => {
   for (const bad of ['{', '5', '{"best":3,"coins":"x","own":7,"skin":{"hat":"nix"}}']) { const b = M.load(bad); assert.equal(b.coins, 0); assert.equal(b.skin.hat, 'muetze'); }
   for (const w of WORLDS) assert(M.ITEMS.some(i => i.id === w.prize && i.prize));
 });
+check('Admin: alles offen, Münzen, Testmodus, Leeren', () => {
+  const M = require('../js/meta.js'), s = M.load('{"admin":{"all":true,"speed":99}}');
+  assert.equal(s.admin.speed, 1); assert(!M.testing(s)); assert(LEVELS.every(l => M.levelOpen(s, l)));
+  M.setCoins(s, -5); assert.equal(s.coins, 0); M.setCoins(s, NaN); assert.equal(s.coins, 0); M.setCoins(s, 500.7); assert.equal(s.coins, 500);
+  M.giveAll(s); assert(M.ITEMS.every(i => M.owns(s, i.id)));
+  M.finish(s, LEVELS[0], 500); M.clearLevel(s, LEVELS[0]); assert.equal(M.allStars(s), 0);
+  s.admin.god = true; assert(M.testing(s)); assert(M.testing(M.load(JSON.stringify(s))));
+  const g = new Game(LEVELS[2]); g.god = true; assert.equal(run(g, [[14, 4], [15, 3], V]), 'won');
+});
 console.log(bad ? bad + ' Level ungelöst' : 'Alle Level lösbar, alle Prüfungen bestanden');
 process.exit(bad ? 1 : 0);
