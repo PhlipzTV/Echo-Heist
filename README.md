@@ -17,11 +17,17 @@ Schleichspiel, in dem du mit dir selbst zusammenarbeitest: Du stiehlst Diamanten
 
 Am Handy gibt es einen Steuerkreis und Tasten.
 
+## Welten, Ränge und Shop
+
+26 Level in vier Welten: Museum, Bank, Mafia-Villa und Geheimlabor. Sterne schalten die nächste Welt frei. Der Rang hängt von der Zeit des letzten Durchlaufs ab: Legende bis zur Zielzeit (`par`), Gold bis zum 1,3-Fachen, Silber bis zum 1,7-Fachen, sonst Bronze. Für Ränge gibt es Münzen, mit denen man im Shop Hüte, Outfits, Echo-Farben, Vans und Spuren kauft. Alles wird nur im eigenen Browser gespeichert.
+
 ## Aufbau
 
 Nach jeder Änderung an Skripten oder Styles die Versionsnummer erhöhen: `VERSION` in `js/main.js`, dazu `version` und alle `?v=` in `index.html`. Sonst mischen Browser alte und neue Dateien. `node test/solve.js` prüft das.
 
-- `js/levels.js`: Level als Textkarten. Die Legende steht oben in der Datei.
+- `js/meta.js`: Ränge, Münzen, Freischaltung und Shop-Artikel, ohne Grafik.
+- `js/models3d.js`: Figuren, Hüte, Vans und Beute in 3D, dazu die Shop-Vorschau.
+- `js/levels.js`: Welten und Level als Textkarten. Die Legende steht oben in der Datei.
 - `js/engine.js`: Spielregeln ohne Grafik, fester Takt von 60 Schritten pro Sekunde.
 - `js/view3d.js`: 3D-Ansicht mit three.js. `js/view2d.js`: Ansicht von oben, auch Ersatz ohne WebGL.
 - `js/main.js`: Ablauf, Eingabe und Ton.

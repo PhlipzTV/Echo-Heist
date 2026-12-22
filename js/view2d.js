@@ -1,41 +1,61 @@
+// Teilchen für Spuren, Größe etwa von -1 bis 1. Auch die 3D-Ansicht nutzt das.
+function drawSpeck(x, shape, color) {
+  x.fillStyle = x.strokeStyle = color; x.lineWidth = .22; x.beginPath();
+  if (shape === 'star') for (let i = 0; i < 8; i++) { const r = i % 2 ? .35 : 1, a = i * Math.PI / 4; x.lineTo(Math.cos(a) * r, Math.sin(a) * r); }
+  else if (shape === 'heart') { x.moveTo(0, .9); x.bezierCurveTo(-1.5, -.2, -.7, -1.2, 0, -.4); x.bezierCurveTo(.7, -1.2, 1.5, -.2, 0, .9); }
+  else x.arc(0, 0, .75, 0, 7);
+  if (shape === 'ring') { x.stroke(); return; }
+  x.fill();
+  if (shape === 'coin') { x.fillStyle = '#a86a0c'; x.fillRect(-.12, -.4, .24, .8); }
+}
+
 // Ansicht von oben, gezeichnet mit Canvas 2D. Kennt keine Regeln, zeigt nur den Spielstand.
 function View2D(cv) {
   const ctx = cv.getContext('2d'), COL = { a: '#ffd447', b: '#5fe0d0', c: '#c9a0ff' };
   // Ältere Browser (z. B. Safari vor 16) kennen roundRect nicht.
   CanvasRenderingContext2D.prototype.roundRect ||= function (x, y, w, h) { this.rect(x, y, w, h); };
-  let T = 40, floor, game, clock, calm, mode, shake, rewind, fx, walking;
+  let T = 40, floor, game, look, W, echo, dust, clock, calm, mode, shake, rewind, fx, walking;
   function buildFloor() {
-    const W = cv.clientWidth, dpr = Math.min(devicePixelRatio || 1, 2);
-    cv.width = Math.round(W * dpr); cv.height = Math.round(W * dpr * 10 / 18);
+    const wide = cv.clientWidth, dpr = Math.min(devicePixelRatio || 1, 2);
+    cv.width = Math.round(wide * dpr); cv.height = Math.round(wide * dpr * 10 / 18);
     T = cv.width / 18;
     floor = document.createElement('canvas'); floor.width = cv.width; floor.height = cv.height;
     const c = floor.getContext('2d'), map = game.level.map, wall = (x, y) => (map[y] || '')[x] === '#' || !map[y];
-    c.fillStyle = '#1b5358'; c.fillRect(0, 0, floor.width, floor.height);
+    c.fillStyle = W.floor[0]; c.fillRect(0, 0, floor.width, floor.height);
     c.scale(T, T);
     map.forEach((row, y) => [...row].forEach((k, x) => {
       if (k === '#') return;
-      c.fillStyle = (x + y) % 2 ? '#1c565b' : '#205f63'; c.fillRect(x, y, 1.02, 1.02);
+      c.fillStyle = W.floor[(x + y) % 2]; c.fillRect(x, y, 1.02, 1.02);
       if (wall(x, y - 1)) { c.fillStyle = 'rgba(4,20,24,.38)'; c.fillRect(x, y, 1.02, .3); }
       if (wall(x - 1, y)) { c.fillStyle = 'rgba(4,20,24,.22)'; c.fillRect(x, y, .16, 1.02); }
     }));
     map.forEach((row, y) => [...row].forEach((k, x) => {
       if (k !== '#') return;
-      c.fillStyle = '#0a2529'; c.fillRect(x, y, 1.02, 1.02);
+      c.fillStyle = W.ui[1]; c.fillRect(x, y, 1.02, 1.02);
       if (y < map.length - 1 && !wall(x, y + 1)) {
-        c.fillStyle = '#3c8583'; c.fillRect(x, y + .62, 1.02, .4);
-        c.fillStyle = '#7fc0b4'; c.fillRect(x, y + .6, 1.02, .06);
+        c.fillStyle = W.wall; c.fillRect(x, y + .62, 1.02, .4);
+        c.fillStyle = W.trim; c.fillRect(x, y + .6, 1.02, .06);
         // Gemälde an langen Wänden
-        if ((x * 7 + y * 5) % 4 === 1) {
+        if (W.decor === 'art' && (x * 7 + y * 5) % 4 === 1) {
           c.fillStyle = '#e8c878'; c.fillRect(x + .2, y + .68, .6, .28);
           c.fillStyle = ['#c8553d', '#2d6a8a', '#e9dcc0'][(x + y) % 3]; c.fillRect(x + .25, y + .72, .5, .2);
           c.fillStyle = '#1a2f3a'; c.beginPath(); c.arc(x + .42, y + .92, .12, Math.PI, 0); c.fill();
         }
       }
     }));
+    map.forEach((row, y) => [...row].forEach((k, x) => {
+      if (k !== 'T') return;
+      c.fillStyle = W.top; c.beginPath(); c.roundRect(x + .02, y + .02, .96, .96, .12); c.fill();
+      c.fillStyle = W.wall; c.beginPath(); c.roundRect(x + .1, y + .08, .8, .74, .08); c.fill();
+      c.fillStyle = W.trim; c.fillRect(x + .2, y + .4, .6, .07);
+    }));
+    for (const p of game.portals) for (const [q, o] of [[.44, .35], [.32, .5], [.18, 1]]) {
+      c.globalAlpha = o; c.fillStyle = p.id === '1' ? '#5fe8ff' : '#ffb45c'; c.beginPath(); c.arc(p.x + .5, p.y + .5, q, 0, 7); c.fill(); c.globalAlpha = 1;
+    }
     // Van
     const vx = Math.min(...game.van.map(v => v[0])), vy = Math.min(...game.van.map(v => v[1])), vh = Math.max(...game.van.map(v => v[1])) - vy + 1;
-    c.fillStyle = '#e9dfc6'; c.beginPath(); c.roundRect(vx + .08, vy + .08, 1.84, vh - .16, .22); c.fill();
-    c.fillStyle = '#c8553d'; c.fillRect(vx + .08, vy + vh / 2 - .13, 1.84, .26);
+    c.fillStyle = look.van.c[0]; c.beginPath(); c.roundRect(vx + .08, vy + .08, 1.84, vh - .16, .22); c.fill();
+    c.fillStyle = look.van.c[1]; c.fillRect(vx + .08, vy + vh / 2 - .13, 1.84, .26);
     c.fillStyle = '#17343c'; c.beginPath(); c.roundRect(vx + .22, vy + .24, 1.56, .34, .08); c.fill();
     c.fillStyle = '#ffd447'; c.fillRect(vx + .2, vy + .1, .3, .1); c.fillRect(vx + 1.5, vy + .1, .3, .1);
   }
@@ -70,9 +90,19 @@ function View2D(cv) {
     }
     ctx.restore();
   }
-  const YOU = { body: '#f6efdc', head: '#fffaf0', dark: '#1b2a33', sack: '#c8553d' };
-  const GHOST = { body: '#ff6fae', head: '#ffb3d3', dark: '#7a1745', sack: '#d63d83', alpha: .8 };
+  const you = () => ({ body: look.suit.c[0], head: look.hat.c[0], dark: '#1b2a33', sack: look.suit.c[1] });
+  const ghost = () => ({ body: echo, head: '#ffffff', dark: '#3a2540', sack: echo, alpha: .75 });
+  const FOE = { guard: 0, boss: { body: '#23232b', head: '#f1ece0', dark: '#101015', sack: '#23232b' }, dog: { body: '#3a2a24', head: '#b5713a', dark: '#241814', sack: '#3a2a24' } };
   const COP = { body: '#24407c', head: '#33559e', dark: '#142650', torch: 1 };
+  function loot(x, y, s) {
+    if (W.loot === 'gem') return gem(x, y, s);
+    ctx.save(); ctx.translate(x, y); ctx.scale(s, s);
+    const b = (c, ...r) => { ctx.fillStyle = c; ctx.beginPath(); ctx.roundRect(...r); ctx.fill(); };
+    if (W.loot === 'gold') { b('#d99a1c', -.28, 0, .27, .18, .03); b('#d99a1c', .01, 0, .27, .18, .03); b('#ffd95c', -.14, -.17, .28, .18, .03); }
+    else if (W.loot === 'case') { b('#2a1a10', -.1, -.24, .2, .12, .04); b('#a8642f', -.27, -.17, .54, .36, .05); b('#ffc93c', -.18, -.17, .06, .36, 0); b('#ffc93c', .12, -.17, .06, .36, 0); }
+    else { dot(0, 0, .27, 'rgba(159,230,255,.45)'); dot(0, 0, .15, '#8dffb0'); }
+    ctx.restore();
+  }
   function gem(x, y, s) {
     ctx.save(); ctx.translate(x, y); ctx.scale(s, s);
     const poly = (c, ...p) => { ctx.fillStyle = c; ctx.beginPath(); p.forEach(q => ctx.lineTo(...q)); ctx.fill(); };
@@ -107,8 +137,8 @@ function View2D(cv) {
         }
         if (!op) { ctx.fillStyle = '#0a2529'; ctx.fillRect(x + .26, y + .47, .48, .06); }
       }
-      if ('XYZ'.includes(k)) {
-        const c = COL['abc'['XYZ'.indexOf(k)]];
+      if ('XYZLM'.includes(k)) {
+        const c = 'LM'.includes(k) ? '#ff8a5c' : COL['abc'['XYZ'.indexOf(k)]];
         ctx.fillStyle = c; ctx.fillRect(x + .2, y - .04, .6, .14); ctx.fillRect(x + .2, y + .9, .6, .14);
         if (game.laserOn(k)) for (const o of [.32, .5, .68]) {
           ctx.fillStyle = 'rgba(255,60,60,.3)'; ctx.fillRect(x + o - .06, y + .1, .12, .8);
@@ -116,15 +146,16 @@ function View2D(cv) {
         }
       }
     }));
-    for (const g of game.guards) cone(g, Game.GUARD, g.alert ? '#ff5a3c' : '#ffd447', g.alert);
+    for (const g of game.guards) if (!g.off) cone(g, g.k, g.alert ? '#ff5a3c' : '#ffd447', g.alert);
     const moving = mode === 'run' || mode === 'rewind';
-    for (const e of game.ghosts) if (!game.inVan(e)) cone(e, Game.ECHO, e.alert ? '#ff2a4a' : '#ff6fae', e.alert);
+    for (const e of game.ghosts) if (!game.inVan(e)) cone(e, Game.ECHO, e.alert ? '#ff2a4a' : echo, e.alert);
     for (const l of game.loot) if (l.by === null) {
-      dot(l.x, l.y + .06, .4, 'rgba(143,240,255,.18)'); gem(l.x, l.y + (calm ? 0 : Math.sin(clock * 3) * .05), 1.15);
+      dot(l.x, l.y + .06, .4, 'rgba(143,240,255,.18)'); loot(l.x, l.y + (calm ? 0 : Math.sin(clock * 3) * .05), 1.15);
     }
-    game.ghosts.forEach((e, i) => { person(e, GHOST, moving && !e.still); text(i + 1, e.x, e.y - .56, .36, '#ffb3d3'); });
+    game.ghosts.forEach((e, i) => { person(e, ghost(), moving && !e.still); text(i + 1, e.x, e.y - .56, .36, '#ffffff'); });
     for (const g of game.guards) {
-      person(g, COP, moving);
+      if (g.type === 'cam') { ctx.save(); ctx.translate(g.x, g.y); ctx.rotate(g.f); ctx.fillStyle = '#e9edf0'; ctx.fillRect(-.12, -.12, .32, .24); ctx.fillStyle = '#14181b'; ctx.fillRect(.18, -.08, .08, .16); ctx.restore(); dot(g.x, g.y, .05, g.off ? '#555' : '#ff3b30'); continue; }
+      person(g, FOE[g.type] || COP, moving);
       if (g.mode === 'hunt' || g.mode === 'look') text('?', g.x, g.y - .6, .55, '#ffd447');
     }
     const p = game.player;
@@ -132,13 +163,14 @@ function View2D(cv) {
       const at = r => r[Math.max(0, Math.round((r.length - 1) * (1 - rewind.k)))];
       for (let i = 5; i >= 0; i--) {
         const k = rewind.rec[Math.min(rewind.rec.length - 1, Math.round((rewind.rec.length - 1) * (1 - rewind.k)) + i * 8)];
-        person(k, { ...GHOST, alpha: .7 - i * .11 });
+        person(k, { ...ghost(), alpha: .7 - i * .11 });
       }
-      person(at(rewind.rec), YOU);
-    } else person(p, YOU, walking);
+      person(at(rewind.rec), you());
+    } else person(p, you(), walking);
     for (const l of game.loot) if (l.by !== null && !l.done) {
-      const a = l.by ? game.ghosts[l.by - 1] : p; gem(a.x + .3, a.y - .3, .7);
+      const a = l.by ? game.ghosts[l.by - 1] : p; loot(a.x + .3, a.y - .3, .7);
     }
+    for (const d of dust) { ctx.save(); ctx.globalAlpha = 1 - d.k; ctx.translate(d.x, d.y - d.k * .3); ctx.scale(.13, .13); drawSpeck(ctx, look.trail.shape, look.trail.c[0]); ctx.restore(); }
     for (const f of fx) {
       ctx.globalAlpha = 1 - f.k; ctx.strokeStyle = f.c; ctx.lineWidth = .07;
       for (const o of [1, .7]) { ctx.beginPath(); ctx.arc(f.x, f.y, f.r * f.k * o, 0, 7); ctx.stroke(); }
@@ -147,7 +179,7 @@ function View2D(cv) {
     if (mode === 'over' && game.by) text('!', game.by.x, game.by.y - .7, .9, '#ff5a3c');
   }
   return {
-    build(g) { game = g; buildFloor(); },
-    draw(s) { ({ clock, calm, mode, shake, rewind, fx, walking } = s); draw(); },
+    build(g, l) { game = g; look = l; W = WORLDS[g.level.world]; buildFloor(); },
+    draw(s) { ({ clock, calm, mode, shake, rewind, fx, walking, echo, dust } = s); draw(); },
   };
 }
