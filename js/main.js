@@ -1,5 +1,5 @@
 // Ablauf, Eingabe und Ton. Regeln: engine.js, Grafik: view3d.js und view2d.js.
-const VERSION = '5';
+const VERSION = '6';
 if (document.querySelector('meta[name=version]')?.content !== VERSION) {
   // Der Browser hat eine alte Seite mit neuen Skripten gemischt: einmal frisch laden.
   let tried = true;
@@ -67,8 +67,9 @@ if (document.querySelector('meta[name=version]')?.content !== VERSION) {
     $('mycoins').innerHTML = COIN + fmt(save.coins) + '<span class="sr"> Münzen</span>';
   }
   function show(name) {
-    screen = name;
-    for (const n of ['menu', 'shop', 'play', 'admin']) $(n === 'admin' ? 'adminpage' : n).hidden = n !== name;
+    if (co && name !== 'play') { send({ k: 'lobby' }); co = null; }
+    screen = name; $('says').hidden = !co;
+    for (const n of ['menu', 'shop', 'play', 'admin', 'duo']) $(n === 'admin' ? 'adminpage' : n).hidden = n !== name;
     document.body.classList.toggle('playing', name === 'play');
     $('home').hidden = name === 'menu'; $('toshop').hidden = name === 'shop';
     const ui = name === 'play' ? WORLDS[LEVELS[lvl].world].ui : WORLDS[0].ui, R = document.documentElement.style;
@@ -78,13 +79,14 @@ if (document.querySelector('meta[name=version]')?.content !== VERSION) {
     if (name !== 'play') $('panel').hidden = true;
     if (name === 'menu') drawMenu();
     if (name === 'shop') openShop();
+    if (name === 'duo') drawDuo();
     $('toadmin').hidden = !save.admin.on || name === 'admin';
     if (name === 'admin') { sure = false; drawAdmin(); } else if (location.hash === '#admin') location.hash = '';
     scrollTo(0, 0);
   }
   // ---------- Levelauswahl ----------
   function drawMenu() {
-    $('menu').innerHTML = WORLDS.map((w, i) => {
+    $('menu').innerHTML = (Duo.on ? `<section id="duoband"><div><h2>Zu zweit online</h2><p>${peer ? `Du bist mit deinem Partner in Raum ${code} verbunden.` : 'Raubt zusammen aus, jeder an seinem eigenen Gerät.'}</p></div><button data-duo class="gold">${net ? 'Zum Raum' : 'Duo spielen'}</button></section>` : '') + WORLDS.map((w, i) => {
       const open = Meta.worldOpen(save, i), miss = w.stars - Meta.allStars(save), prize = Meta.item(w.prize), won = Meta.owns(save, w.prize);
       return `<section class="world${open ? '' : ' shut'}" style="--bg:${w.ui[0]};--deep:${w.ui[1]};--line:${w.ui[2]};--wall:${w.wall};--trim:${w.trim}"><div class="in">
         <div class="head"><div><h2>${w.name}</h2><p>${open ? w.text : `Noch ${miss} ${miss === 1 ? 'Stern' : 'Sterne'}, dann geht es hier weiter.`}</p>
@@ -95,7 +97,11 @@ if (document.querySelector('meta[name=version]')?.content !== VERSION) {
         }).join('')}</div></div></section>`;
     }).join('');
   }
-  $('menu').addEventListener('click', e => { const b = e.target.closest('[data-l]'); if (b) load(+b.dataset.l); });
+  $('menu').addEventListener('click', e => {
+    if (e.target.closest('[data-duo]')) return show('duo');
+    const b = e.target.closest('[data-l]'); if (!b) return;
+    if (peer) duoStart(+b.dataset.l); else load(+b.dataset.l);
+  });
   // ---------- Admin-Bereich ----------
   // Wirkt nur auf den Spielstand in diesem Browser, deshalb braucht er kein Passwort.
   let sure = false;
@@ -127,7 +133,7 @@ if (document.querySelector('meta[name=version]')?.content !== VERSION) {
   });
   $('adminpage').addEventListener('click', e => {
     const b = e.target.closest('button'); if (!b) return;
-    if (b.dataset.play) return load(+b.dataset.play);
+    if (b.dataset.play) return peer ? duoStart(+b.dataset.play) : load(+b.dataset.play);
     if (b.dataset.clear) { const l = LEVELS[+b.dataset.clear]; Meta.clearLevel(save, l); return saved(`${l.name} ist zurückgesetzt.`); }
     const act = b.dataset.a, was = sure; sure = false;
     if (act === 'coins') { Meta.setCoins(save, +$('a-coins').value); saved(`Du hast jetzt ${fmt(save.coins)} Münzen.`); }
@@ -149,6 +155,134 @@ if (document.querySelector('meta[name=version]')?.content !== VERSION) {
   });
   const openAdmin = () => { if (location.hash !== '#admin') return false; save.admin.on = true; store(); show('admin'); return true; };
   addEventListener('hashchange', openAdmin);
+  // ---------- Duo ----------
+  // Slot 0 ist der Host: Sein Browser rechnet Wachen, Türen und Beute aus und schickt 20 Mal pro Sekunde den Stand.
+  // Der Gast läuft bei sich selbst und meldet nur seine Position. Alles aus der Leitung wird geprüft.
+  let net = null, peer = false, slot = 0, code = '', duoText = '', mate = null, co = null, epoch = 0, tries = 0;
+  let mateAt = null, mateWhistle = false, sent = 0, heard = [], away = false, retryT;
+  // co: null (allein), 'host' oder 'guest', solange ein Duo-Level läuft
+  const SAY = ['Warte!', 'Los!', 'Komm her!', 'Super!'];
+  const send = o => net?.send(o);
+  const mySkin = () => send({ k: 'look', v: VERSION, skin: save.skin });
+  function duoOpen(c, how) {
+    clearTimeout(retryT); net?.close(); peer = false; mate = null; code = c; duoText = 'Verbinde …';
+    net = Duo.open(c, how, {
+      hi(s, full) { slot = s; tries = 0; duoText = ''; peer = full; if (full) mySkin(); drawDuo(); },
+      join() { peer = true; away = false; duoText = ''; SND.open(); mySkin(); drawDuo(); },
+      left() { peer = false; mate = null; duoText = 'Dein Partner ist weg. Mit dem Code kommt ihr wieder zusammen.'; duoBack(); },
+      msg: hear,
+      end(why) {
+        const was = peer || how === 'back'; net = null; peer = false; mate = null;
+        if (why === 'taken') return duoOpen(Duo.code(), 'new');
+        if (why === 'net' && was && tries < 4) { duoText = 'Verbindung verloren. Ich versuche es noch einmal …'; retryT = setTimeout(() => duoOpen(c, 'back'), 1000 * 2 ** tries++); }
+        else duoText = { none: 'Diesen Raum gibt es nicht. Prüfe den Code.', full: 'In diesem Raum sind schon zwei Spieler.', moved: 'Du bist mit einem anderen Fenster verbunden.' }[why] || 'Keine Verbindung zum Server. Versuch es gleich noch einmal.';
+        duoBack();
+      },
+    });
+    drawDuo();
+  }
+  function duoBack() { if (co) { co = null; show('duo'); } else drawDuo(); if (screen !== 'duo' && duoText) toast(duoText); }
+  function duoQuit() { clearTimeout(retryT); if (co) { send({ k: 'lobby' }); co = null; } net?.close(); net = null; peer = false; mate = null; code = ''; duoText = ''; tries = 0; show('duo'); }
+  function drawDuo() {
+    if (screen === 'menu') return drawMenu();
+    if (screen !== 'duo') return;
+    const busy = net || duoText.endsWith('…'), typed = $('dcode')?.value || '';
+    let h = '<div class="in"><h2>Duo online</h2>';
+    if (!busy) h += `<p>Einer erstellt einen Raum und schickt den Code weiter. Der andere tritt damit bei.</p><p class="note" role="status">${duoText}</p>
+      <div class="cols"><section><h3>Raum erstellen</h3><button data-q="new" class="gold">Neuer Raum</button></section>
+      <section><h3>Raum beitreten</h3><form class="row" id="dform"><label class="sr" for="dcode">Raumcode</label><input id="dcode" maxlength="${Duo.LEN}" placeholder="Code" autocomplete="off" autocapitalize="characters" spellcheck="false" value="${Duo.clean(typed)}"><button>Beitreten</button></form></section></div>
+      <h3>So läuft der Duo-Modus</h3><ul><li>Ihr seid gleichzeitig im selben Level. Dein Partner trägt eine gelbe 2.</li><li>Springt einer in der Zeit, springt ihr beide. Jeder lässt dabei ein eigenes Echo zurück.</li><li>Gewonnen habt ihr, wenn die Beute im Van ist und ihr beide wieder drin seid.</li><li>Wird einer erwischt, müsst ihr beide neu starten. Auch vor den Echos des anderen musst du dich verstecken.</li></ul>`;
+    else {
+      h += code && net && !duoText ? `<p>Raumcode</p><p class="code">${code}</p><div class="row"><button data-q="link">Einladung kopieren</button><button data-q="quit">Raum verlassen</button></div>` : '<div class="row"><button data-q="quit">Abbrechen</button></div>';
+      h += `<p class="note" role="status">${duoText || (!peer ? 'Warte auf deinen Partner …' : slot ? 'Verbunden! Dein Partner sucht jetzt das Level aus.' : 'Verbunden! Such ein Level aus.')}</p>`;
+    }
+    h += '</div>';
+    if (peer && !slot) h += WORLDS.map((w, i) => Meta.worldOpen(save, i) ? `<section class="world" style="--bg:${w.ui[0]};--deep:${w.ui[1]};--line:${w.ui[2]};--wall:${w.wall};--trim:${w.trim}"><div class="in"><h2>${w.name}</h2><div class="grid">${w.levels.map(l => {
+      const b = save.duo.best[l.name], ok = Meta.duoOpen(save, l);
+      return `<button data-d="${LEVELS.indexOf(l)}" ${ok ? '' : 'disabled'} class="${b ? 'done' : ''}"><b>${l.nr}</b><span class="nm">${l.name}</span>${b ? starRow(Meta.rank(l, b).stars) + `<span class="t">${sec(b)}</span>` : `<span class="t">${ok ? 'Neu' : 'Gesperrt'}</span>`}</button>`;
+    }).join('')}</div></div></section>` : '').join('');
+    $('duo').innerHTML = h;
+  }
+  $('duo').addEventListener('submit', e => {
+    e.preventDefault(); const c = Duo.clean($('dcode').value);
+    if (c.length < Duo.LEN) { duoText = `Der Code hat ${Duo.LEN} Zeichen.`; drawDuo(); $('dcode').focus(); return; }
+    tries = 0; duoOpen(c, 'join');
+  });
+  $('duo').addEventListener('click', e => {
+    const b = e.target.closest('button'); if (!b) return;
+    if (b.dataset.d) return duoStart(+b.dataset.d);
+    if (b.dataset.q === 'new') { tries = 0; duoOpen(Duo.code(), 'new'); }
+    if (b.dataset.q === 'quit') duoQuit();
+    if (b.dataset.q === 'link') {
+      const url = location.href.split('#')[0] + '#duo=' + code, bad = () => toast2(`Schick deinem Partner den Code ${code}.`);
+      if (navigator.clipboard?.writeText) navigator.clipboard.writeText(`Spiel mit mir Echo Heist: ${url}`).then(() => toast2('Einladung kopiert. Schick sie deinem Partner.'), bad); else bad();
+    }
+  });
+  const toast2 = s => { const n = $('duo').querySelector('.note'); if (n) n.textContent = s; };
+  function duoStart(i) {
+    if (slot) return toast2('Dein Partner sucht das Level aus.'), show('duo');
+    if (!peer || !LEVELS[i]) return;
+    send({ k: 'level', i }); mySkin(); load(i, 'host');
+  }
+  const num = (...v) => v.every(Number.isFinite);
+  function hear(m) {
+    if (m.k === 'look') {
+      if (m.v !== VERSION) { duoText = 'Ihr habt verschiedene Versionen. Ladet beide die Seite neu.'; net?.close(); net = null; peer = false; return duoBack(); }
+      const own = {}; for (const [k] of Meta.KINDS) { const it = Meta.item(m.skin?.[k]); own[k] = it?.kind === k ? it : Meta.item(Meta.DEFAULT[k]); }
+      mate = own; if (co) rebuild(); return;
+    }
+    if (m.k === 'level' && slot && LEVELS[m.i]) { mySkin(); return load(m.i, 'guest'); }
+    if (m.k === 'lobby') { if (co) { co = null; show('duo'); toast2(slot ? 'Dein Partner sucht das nächste Level aus.' : 'Dein Partner möchte ein anderes Level. Such eins aus.'); } return; }
+    if (!co) return;
+    if (m.k === 'say' && SAY[m.i]) { SND.heard(); return toast('Partner: ' + SAY[m.i]); }
+    if (m.k === 'away') { away = !!m.on; return duoBar(); }
+    if (co === 'guest') {
+      if (m.k === 'fresh' && num(m.n) && Array.isArray(m.e) && m.e.length <= game.level.echoes * 2 && m.e.every(Number.isFinite)) {
+        const more = m.e.length > game.echoes.length;
+        epoch = m.n; game.echoes = m.e.map(length => ({ length })); game.restart(); fresh();
+        if (more) toast(`Eure Echos ${game.jumps} laufen jetzt mit`);
+      }
+      if (m.n !== epoch) return;
+      if (m.k === 's' && (mode === 'run' || mode === 'ready')) {
+        mode = 'run';
+        if (game.apply(m)) for (const v of Array.isArray(m.v) ? m.v.slice(0, 20) : []) if (Array.isArray(v) && num(v[1], v[2])) effect({ type: v[0], x: v[1], y: v[2] });
+      }
+      if (m.k === 'rewind' && mode !== 'rewind') startRewind();
+      if (m.k === 'over' && ['won', 'caught', 'laser', 'paradox', 'timeout'].includes(m.s) && num(m.t) && m.t > 0 && mode !== 'over') {
+        game.t = m.t; game.by = Array.isArray(m.b) && num(m.b[0], m.b[1]) ? { x: m.b[0], y: m.b[1], type: m.y } : null;
+        if (m.s === 'won') for (const l of game.loot) l.done = true;
+        SND[m.s](); over(m.s);
+      }
+      return;
+    }
+    if (m.n !== epoch) return;
+    if (m.k === 'p' && num(m.x, m.y, m.f)) { mateAt = { x: m.x, y: m.y, f: m.f }; if (m.w) mateWhistle = true; if (mode === 'ready') mode = 'run'; }
+    if (m.k === 'dead' && mode === 'run') { game.end('laser', game.partner); SND.laser(); over('laser'); }
+    if (m.k === 'do') ({ jump, again: restart, undo })[['jump', 'again', 'undo'].includes(m.a) ? m.a : '']?.();
+  }
+  const ask = a => { send({ k: 'do', a, n: epoch }); };
+  function effect(e) {
+    if (Object.hasOwn(SND, e.type)) SND[e.type]();
+    if (e.type === 'whistle') fx.push({ x: e.x, y: e.y, r: Game.HEAR, k: 0, d: .8, c: '#f6efdc' });
+    if (e.type === 'loot' || e.type === 'deliver' || e.type === 'portal') fx.push({ x: e.x, y: e.y, r: 1.4, k: 0, d: .5, c: '#8ff0ff' });
+  }
+  // Nach jedem Takt: Stand oder Position verschicken, alle drei Takte.
+  function sync() {
+    if (co === 'host') for (const e of game.events) if (heard.length < 20) heard.push([e.type, Math.round((e.x || 0) * 100) / 100, Math.round((e.y || 0) * 100) / 100]);
+    if (++sent % 3 || mode !== 'run') return;
+    if (co === 'host') { send({ k: 's', n: epoch, ...game.snapshot(), v: heard }); heard = []; }
+    else { const p = game.player, r = v => Math.round(v * 1000) / 1000; send({ k: 'p', n: epoch, x: r(p.x), y: r(p.y), f: r(p.f), w: +whistleNext }); whistleNext = false; }
+  }
+  function duoBar() { $('testing').hidden = !co && !Meta.testing(save); $('testing').textContent = co ? `Duo in Raum ${code}` + (away ? ': Dein Partner ist gerade kurz weg.' : '') : 'Testmodus: Dieser Lauf zählt nicht fürs Ranking.'; }
+  $('says').innerHTML = SAY.map((t, i) => `<button data-say="${i}">${t}</button>`).join('');
+  $('says').addEventListener('click', e => { const b = e.target.closest('[data-say]'); if (b && co) { send({ k: 'say', i: +b.dataset.say }); toast('Du: ' + SAY[b.dataset.say]); if (e.detail) b.blur(); } });
+  document.addEventListener('visibilitychange', () => { if (co) send({ k: 'away', on: document.hidden }); });
+  function openLink() {
+    const c = location.hash.match(/^#duo=([A-Za-z2-9]{5})$/); if (!c || !Duo.on) return false;
+    history.replaceState(null, '', location.pathname + location.search);
+    show('duo'); tries = 0; duoOpen(Duo.clean(c[1]), 'join'); return true;
+  }
+  addEventListener('hashchange', openLink);
   // ---------- Shop ----------
   let pick = null, preview = null, noPreview = false;
   const tryOn = () => ({ ...look, ...(pick && { [pick.kind]: pick }) });
@@ -186,13 +320,13 @@ if (document.querySelector('meta[name=version]')?.content !== VERSION) {
     const L = game.level, pc = n => (n / game.limit * 100) + '%';
     let h = '';
     for (let i = 0; i < L.echoes; i++) {
-      const e = game.echoes[i];
+      const e = game.echoes[co ? i * 2 : i];
       h += e ? `<div><span>Echo ${i + 1}</span><b><i style="width:${pc(e.length)}"></i></b><span>${sec(e.length)}</span></div>`
         : `<div class="free"><span>Echo ${i + 1}</span><b></b><span>frei</span></div>`;
     }
-    $('tracks').innerHTML = h + '<div class="you"><span>Du</span><b><i id="bar"></i></b><span id="left"></span></div>';
-    $('undo').disabled = !game.echoes.length;
-    $('jump').disabled = game.echoes.length >= L.echoes;
+    $('tracks').innerHTML = h + `<div class="you"><span>${co ? 'Ihr' : 'Du'}</span><b><i id="bar"></i></b><span id="left"></span></div>`;
+    $('undo').disabled = !game.jumps;
+    $('jump').disabled = game.jumps >= L.echoes;
     drawTime();
   }
   function drawTime() { $('bar').style.width = game.t / game.limit * 100 + '%'; $('left').textContent = sec(game.limit - game.t); }
@@ -207,59 +341,70 @@ if (document.querySelector('meta[name=version]')?.content !== VERSION) {
     primary = btns[0][1];
   }
   let primary = null;
-  function load(i) {
-    if (!Meta.levelOpen(save, LEVELS[i])) return show('menu');
-    lvl = i; game = new Game(LEVELS[i]); game.god = save.admin.god; $('toast').classList.remove('on');
+  function load(i, duo = null) {
+    if (!duo && !Meta.levelOpen(save, LEVELS[i])) return show('menu');
+    co = duo; away = false;
+    lvl = i; game = new Game(LEVELS[i], co); game.god = !co && save.admin.god; $('toast').classList.remove('on');
     const l = LEVELS[i];
     $('lname').textContent = `${WORLDS[l.world].name} ${l.nr}: ${l.name}`; $('hint').textContent = l.hint;
-    $('testing').hidden = !Meta.testing(save);
+    duoBar();
     show('play'); if (!view) setView(save.view === '2d' ? '2d' : '3d'); else rebuild();
     fresh();
   }
   function fresh() {
     mode = 'ready'; fx = []; dust = []; rewind = null; whistleNext = false; primary = null; acc = 0;
+    mateAt = null; mateWhistle = false; heard = []; sent = 0;
+    if (co === 'host') send({ k: 'fresh', n: ++epoch, e: game.echoes.map(e => e.length) });
     $('panel').hidden = true; drawTracks();
     $('ready').hidden = false;
     if (screen === 'play') $('stage').focus({ preventScroll: true });
   }
-  function restart() { if (mode === 'rewind') return; game.restart(); fresh(); }
-  function undo() { if (mode === 'rewind' || !game.echoes.length) return; game.undo(); fresh(); toast('Letztes Echo gelöscht'); }
+  function restart() { if (mode === 'rewind') return; if (co === 'guest') return ask('again'); game.restart(); fresh(); }
+  function undo() { if (mode === 'rewind' || !game.jumps) return; if (co === 'guest') return ask('undo'); game.undo(); fresh(); toast('Letztes Echo gelöscht'); }
   function jump() {
     if (mode !== 'run') return;
-    if (game.echoes.length >= game.level.echoes) return toast('Keine Echos mehr frei');
+    if (game.jumps >= game.level.echoes) return toast('Keine Echos mehr frei');
+    if (co === 'guest') return ask('jump');
     startRewind();
   }
   function startRewind() {
+    if (co === 'host') send({ k: 'rewind', n: epoch });
     $('panel').hidden = true;
+    if (!game.rec.length) game.rec.push({ ...game.player });
     SND.rewind(); mode = 'rewind';
-    rewind = { rec: game.rec, k: 0 };
+    rewind = { rec: game.rec, rec2: game.rec2, k: 0 };
     if (calm) finishRewind();
   }
-  function finishRewind() { game.commit(); fresh(); toast(`Echo ${game.echoes.length} läuft jetzt mit`); }
+  function finishRewind() {
+    if (co === 'guest') { rewind.k = 1; return; } // der Host meldet sich mit dem neuen Durchlauf
+    game.commit(); fresh(); toast(co ? `Eure Echos ${game.jumps} laufen jetzt mit` : `Echo ${game.jumps} läuft jetzt mit`);
+  }
   function whistle() { if (mode === 'run' || mode === 'ready') { whistleNext = true; mode = 'run'; } }
 
   function over(s) {
-    mode = 'over';
+    mode = 'over'; const open = game.jumps < game.level.echoes;
+    if (co === 'host' && !(s === 'timeout' && open)) send({ k: 'over', n: epoch, s, t: game.t, b: game.by && [game.by.x, game.by.y], y: game.by?.type });
     if (s !== 'won' && !calm) shake = 14;
     const retry = ['Nochmal', restart], un = ['Letztes Echo löschen', undo];
-    const fail = game.echoes.length ? [retry, un] : [retry];
+    const fail = game.jumps ? [retry, un] : [retry];
     if (s === 'won') {
-      if (Meta.testing(save)) return panel('Testlauf geschafft', `${sec(game.t)}. Zählt nicht fürs Ranking.`,
+      if (!co && Meta.testing(save)) return panel('Testlauf geschafft', `${sec(game.t)}. Zählt nicht fürs Ranking.`,
         [...(LEVELS[lvl + 1] && Meta.levelOpen(save, LEVELS[lvl + 1]) ? [['Nächstes Level', () => load(lvl + 1)]] : []), ['Nochmal', restart], ['Admin-Bereich', () => show('admin')]]);
-      const l = game.level, f = Meta.finish(save, l, game.t), n = game.echoes.length, next = LEVELS[lvl + 1];
+      const l = game.level, f = Meta.finish(save, l, game.t, !!co), n = game.jumps, next = LEVELS[lvl + 1];
       store(); drawWallet();
       const up = [...Meta.RANKS].reverse().find(r => r.stars === f.rank.stars + 1);
-      const btns = [['Nochmal', restart], ['Levelauswahl', () => show('menu')]];
-      if (next && Meta.levelOpen(save, next)) btns.unshift([next.world !== l.world ? `Weiter: ${WORLDS[next.world].name}` : 'Nächstes Level', () => load(lvl + 1)]);
-      panel(f.rank.stars > 3 ? 'Legendär!' : `${f.rank.name}!`, `${sec(game.t)} mit ${n} ${n === 1 ? 'Echo' : 'Echos'}` + (f.record ? ', neue Bestzeit' : ''), btns,
+      const btns = [['Nochmal', restart], co ? [co === 'host' ? 'Level aussuchen' : 'Zum Raum', () => show('duo')] : ['Levelauswahl', () => show('menu')]];
+      if (co) { if (co === 'host' && next && Meta.duoOpen(save, next)) btns.unshift(['Nächstes Level', () => duoStart(lvl + 1)]); } else if (next && Meta.levelOpen(save, next)) btns.unshift([next.world !== l.world ? `Weiter: ${WORLDS[next.world].name}` : 'Nächstes Level', () => load(lvl + 1)]);
+      panel(f.rank.stars > 3 ? 'Legendär!' : `${f.rank.name}!`, `${sec(game.t)} mit ${n} ${co ? n === 1 ? 'Zeitsprung' : 'Zeitsprüngen' : n === 1 ? 'Echo' : 'Echos'}` + (f.record ? ', neue Bestzeit' : ''), btns,
         starRow(f.rank.stars) + `<p class="gain">${COIN}+${f.coins} Münzen</p>`
         + f.prizes.map(p => `<p class="won">Welt geschafft! Du bekommst: ${p.name}</p>`).join('')
         + (up ? `<p>${up.name} gibt es ab ${sec(Math.floor(Meta.limit(l, up)))}</p>` : '')
-        + `<ol aria-label="Deine Bestenliste">${save.top[l.name].map((t, i) => `<li${i + 1 === f.place ? ' class="me"' : ''}>${sec(t)}<span>${Meta.rank(l, t).name}</span></li>`).join('')}</ol>`);
-    } else if (s === 'timeout' && game.echoes.length < game.level.echoes) startRewind();
+        + `<ol aria-label="${co ? 'Deine Duo-Bestenliste' : 'Deine Bestenliste'}">${(co ? save.duo : save).top[l.name].map((t, i) => `<li${i + 1 === f.place ? ' class="me"' : ''}>${sec(t)}<span>${Meta.rank(l, t).name}</span></li>`).join('')}</ol>`);
+    } else if (s === 'timeout' && open) startRewind();
     else if (s === 'timeout') panel('Zeit um!', 'Alle Echos sind schon verbraucht.', fail);
-    else if (s === 'paradox') panel('Zeitparadox!', 'Ein Echo hat dich gesehen.', fail);
-    else if (s === 'laser') panel('Alarm!', 'Du bist in einen Laser gelaufen.', fail);
+    else if (s === 'paradox') panel('Zeitparadox!', co ? 'Ein Echo hat einen von euch gesehen.' : 'Ein Echo hat dich gesehen.', fail);
+    else if (s === 'laser') panel('Alarm!', co ? 'Einer von euch ist in einen Laser gelaufen.' : 'Du bist in einen Laser gelaufen.', fail);
+    else if (co) panel('Erwischt!', { cam: 'Eine Kamera hat euch gefilmt.', dog: 'Der Hund hat euch gewittert.', boss: 'Der Boss persönlich hat euch entdeckt.' }[game.by?.type] || 'Eine Wache hat euch entdeckt.', fail);
     else panel('Erwischt!', { cam: 'Eine Kamera hat dich gefilmt.', dog: 'Der Hund hat dich gewittert.', boss: 'Der Boss persönlich hat dich entdeckt.' }[game.by?.type] || 'Eine Wache hat dich entdeckt.', fail);
   }
 
@@ -269,7 +414,7 @@ if (document.querySelector('meta[name=version]')?.content !== VERSION) {
   addEventListener('keydown', e => {
     if (e.ctrlKey || e.metaKey || e.altKey) return;
     wake();
-    if (e.code === 'Escape' && screen !== 'menu') return show('menu');
+    if (e.code === 'Escape' && screen !== 'menu') return show(co ? 'duo' : 'menu');
     if (screen !== 'play') return;
     if (DIR[e.code]) { keys.add(e.code); e.preventDefault(); return; }
     const onBtn = e.target.closest?.('button');
@@ -289,7 +434,7 @@ if (document.querySelector('meta[name=version]')?.content !== VERSION) {
   const bind = (id, fn) => $(id).addEventListener('click', e => { fn(); if (e.detail) $(id).blur(); });
   bind('jump', jump); bind('whistle', whistle); bind('again', restart); bind('undo', undo);
   const muteLabel = () => { $('mute').textContent = save.mute ? 'Ton aus' : 'Ton an'; $('mute').setAttribute('aria-pressed', !!save.mute); };
-  bind('home', () => show('menu')); bind('title', () => show('menu')); bind('toshop', () => show('shop')); bind('toadmin', () => show('admin'));
+  bind('home', () => show(co ? 'duo' : 'menu')); bind('title', () => show('menu')); bind('toshop', () => show('shop')); bind('toadmin', () => show('admin'));
   bind('mute', () => { save.mute = !save.mute; store(); muteLabel(); });
   {
     const s = $('stick'), nub = s.firstElementChild;
@@ -335,7 +480,7 @@ if (document.querySelector('meta[name=version]')?.content !== VERSION) {
   }
   function rebuild() {
     if (!game) return;
-    try { view.build(game, look); } catch (e) { if (kind !== '3d') throw e; drop3D(e); }
+    try { view.build(game, look, co ? mate : null); } catch (e) { if (kind !== '3d') throw e; drop3D(e); }
   }
   const camLabel = () => { views['3d']?.near(!!save.near); $('cam').firstChild.textContent = save.near ? 'Überblick ' : 'Nahkamera '; };
   const toggleCam = () => { if (kind !== '3d') return; save.near = !save.near; store(); camLabel(); };
@@ -343,7 +488,8 @@ if (document.querySelector('meta[name=version]')?.content !== VERSION) {
   bind('cam', toggleCam);
   const echoColor = () => look.echo.rainbow ? `#${[0, 2.1, 4.2].map(o => Math.round(178 + 77 * Math.sin((calm ? 1 : clock * 1.6) + o)).toString(16).padStart(2, '0')).join('')}` : look.echo.c[0];
   const paint = i => {
-    const s = { echo: echoColor(), dust, clock, calm, mode, shake, rewind, fx, walking: mode === 'run' && Math.hypot(i.dx, i.dy) > .1 };
+    const b = game.partner, q = game.rec2[game.rec2.length - 6];
+    const s = { mateWalking: mode === 'run' && !!q && Math.hypot(q.x - b.x, q.y - b.y) > .05, echo: echoColor(), dust, clock, calm, mode, shake, rewind, fx, walking: mode === 'run' && Math.hypot(i.dx, i.dy) > .1 };
     try { view.draw(s); } catch (e) { if (kind !== '3d') throw e; drop3D(e); view.draw(s); }
   };
   const sized = new ResizeObserver(() => { if (game && view && $('stage').clientWidth) { rebuild(); paint(input()); } });
@@ -364,19 +510,21 @@ if (document.querySelector('meta[name=version]')?.content !== VERSION) {
       const p = game.player, q = game.rec[game.rec.length - 5];
       if (q && Math.hypot(q.x - p.x, q.y - p.y) > .1) { dust.push({ x: p.x - Math.cos(p.f) * .25 + (Math.random() - .5) * .3, y: p.y - Math.sin(p.f) * .25 + (Math.random() - .5) * .3, k: 0 }); dustT = .07; }
     }
-    if (mode === 'rewind') { rewind.k += dt / .7; if (rewind.k >= 1) finishRewind(); }
+    if (mode === 'rewind') { rewind.k = Math.min(1, rewind.k + dt / .7); if (rewind.k >= 1) finishRewind(); }
     const i = input();
     if (mode === 'ready' && (i.dx || i.dy)) mode = 'run';
     if (mode === 'run') {
-      acc += dt * save.admin.speed;
+      acc += dt * (co ? 1 : save.admin.speed);
       while (acc >= 1 / HZ && mode === 'run') {
         acc -= 1 / HZ;
-        const s = game.step({ ...i, whistle: whistleNext }); whistleNext = false;
-        for (const e of game.events) {
-          SND[e.type]?.();
-          if (e.type === 'whistle') fx.push({ x: e.x, y: e.y, r: Game.HEAR, k: 0, d: .8, c: '#f6efdc' });
-          if (e.type === 'loot' || e.type === 'deliver' || e.type === 'portal') fx.push({ x: e.x, y: e.y, r: 1.4, k: 0, d: .5, c: '#8ff0ff' });
+        if (co === 'guest') {
+          // Der Pfiff bleibt gemerkt, bis er mit der nächsten Position verschickt ist.
+          if (game.follow(i) === 'laser') { send({ k: 'dead', n: epoch }); break; }
+          sync(); continue;
         }
+        const s = game.step({ ...i, whistle: whistleNext }, mateAt && { ...mateAt, whistle: mateWhistle }); whistleNext = false; if (mateAt) mateWhistle = false;
+        game.events.forEach(effect);
+        if (co) sync();
         if (s !== 'run') over(s);
       }
       if ($('bar')) drawTime();
@@ -390,7 +538,7 @@ if (document.querySelector('meta[name=version]')?.content !== VERSION) {
   hot?.snapshot?.(() => ({ lvl, screen }));
   const start = d => {
     muteLabel(); store();
-    if (d?.screen === 'play' && LEVELS[d.lvl]) load(d.lvl); else if (!openAdmin()) show(['shop', 'admin'].includes(d?.screen) ? d.screen : 'menu');
+    if (d?.screen === 'play' && LEVELS[d.lvl]) load(d.lvl); else if (!openLink() && !openAdmin()) show(['shop', 'admin'].includes(d?.screen) ? d.screen : 'menu');
     sized.observe($('stage')); window.echoHeistRuns = true; requestAnimationFrame(frame);
   };
   if (hot?.ready) hot.ready(start); else start(hot?.data);

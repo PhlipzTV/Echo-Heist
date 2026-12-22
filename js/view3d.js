@@ -19,6 +19,7 @@ function View3D(cv, fail) {
   scene.add(moon, moon.target);
 
   let world = null, game, look3d, near = false, eye = null, look = null, last = 0;
+  let mate = null, buddy = null, tag = null;
   let plates, doors, lasers, gems, guards, ghosts, you, trail, van, rings, bang, gates, specks;
 
   // ---------- Bausteine ----------
@@ -174,11 +175,12 @@ function View3D(cv, fail) {
       const light = new THREE.PointLight('#ffdf80', g.type === 'dog' ? 0 : 2.2, 3.5); world.add(light);
       return { p, q, light, cone: fan(.03) };
     });
-    ghosts = Array.from({ length: game.level.echoes }, (_, i) => {
-      const p = Models.person('ghost', look3d), n = label(i + 1, '#ffffff', .55); world.add(p, n);
+    ghosts = Array.from({ length: game.level.echoes * game.players.length }, (_, i) => {
+      const p = Models.person('ghost', look3d), n = label(Math.floor(i / game.players.length) + 1, '#ffffff', .55); world.add(p, n);
       return { p, n, cone: fan(.022 + i * .002) };
     });
     you = Models.person('you', look3d); world.add(you);
+    buddy = game.partner && Models.person('you', mate || look3d); if (buddy) { tag = label('2', '#ffd447', .6); world.add(buddy, tag); }
     trail = [1, 2, 3].map(() => { const p = Models.person('ghost', look3d); world.add(p); return p; });
     rings = Array.from({ length: 6 }, () => {
       const r = mesh(new THREE.RingGeometry(.95, 1, 48), new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide }), 0, .06, 0);
@@ -257,16 +259,20 @@ function View3D(cv, fail) {
       trail.forEach((t, i) => { t.visible = true; t.tint(hue); Models.pose(t, r[Math.min(r.length - 1, at + (i + 1) * 12)], false, s.clock, s.calm); });
     }
     Models.pose(you, p, s.walking, s.clock, s.calm);
+    if (buddy) {
+      const r = s.rewind?.rec2, b = r?.length ? r[Math.max(0, Math.round((r.length - 1) * (1 - s.rewind.k)))] : game.partner;
+      Models.pose(buddy, b, s.mateWalking, s.clock, s.calm); tag.position.set(b.x, 1.6, b.y);
+    }
     specks.forEach((o, i) => {
       const d = s.dust[i]; o.visible = !!d; if (!d) return;
       o.position.set(d.x, .15 + d.k * .55, d.y); o.scale.setScalar(.3 * (1 - d.k * .4)); o.material.opacity = 1 - d.k;
     });
-    const inside = [p, ...game.ghosts].some(a => game.inVan(a));
+    const inside = [p, ...(game.partner ? [game.partner] : []), ...game.ghosts].some(a => game.inVan(a));
     van.traverse(o => { if (o.material) { o.material.opacity += ((inside ? .28 : 1) - o.material.opacity) * ease; o.material.depthWrite = o.material.opacity > .9; } });
     gems.forEach((g, i) => {
       const l = game.loot[i]; g.visible = !l.done; g.rotation.set(-.65, s.calm ? .4 : s.clock * 1.6, 0);
       if (l.by === null) { g.position.set(l.x, .5 + (s.calm ? 0 : Math.sin(s.clock * 3) * .06), l.y); g.scale.setScalar(1.15); }
-      else { const a = l.by ? game.ghosts[l.by - 1] : p; g.position.set(a.x, 1.35, a.y); g.scale.setScalar(.75); }
+      else { const a = l.by ? game.actor(l.by) : p; g.position.set(a.x, 1.35, a.y); g.scale.setScalar(.75); }
     });
     rings.forEach((r, i) => {
       const f = s.fx[i]; r.visible = !!f; if (!f) return;
@@ -278,7 +284,7 @@ function View3D(cv, fail) {
     if (broken) fail('Shaderfehler');
   }
   return {
-    build(g, look) { if (g !== game || look !== look3d) { game = g; look3d = look; buildWorld(); } fit(); },
+    build(g, look, m = null) { if (g !== game || look !== look3d || m !== mate) { game = g; look3d = look; mate = m; buildWorld(); } fit(); },
     draw, near(v) { near = v; },
   };
 }

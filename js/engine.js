@@ -10,13 +10,15 @@
     // Boss: sieht weit und reagiert langsam, fällt aber als Einziger auf Echos herein.
     boss: { speed: 2, range: 5.4, half: 0.5, notice: 55, hear: 6 },
   };
+  const MODES = ['patrol', 'hunt', 'look', 'back'];
   const LOOK = 2.5, HEAR = 6, BLINK = 180;
   const ECHO = { range: 3.6, half: 0.48, notice: 8 };
   const wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
 
   class Game {
-    constructor(level) {
-      this.level = level;
+    // duo: 'host' rechnet alles, 'guest' läuft selbst und übernimmt den Rest aus Schnappschüssen.
+    constructor(level, duo = null) {
+      this.level = level; this.duo = duo;
       this.w = level.map[0].length; this.h = level.map.length;
       this.limit = Math.round(level.time * HZ);
       this.echoes = []; // je Echo eine Aufnahme: [{x, y, f, w}]
@@ -35,8 +37,11 @@
     restart() {
       const [x, y] = this.start;
       this.t = 0; this.status = 'run'; this.events = [];
-      this.player = { x, y, f: 0 };
-      this.rec = [];
+      const side = this.duo === 'host' ? -.35 : this.duo ? .35 : 0;
+      this.player = { x: x + side, y, f: 0 };
+      this.partner = this.duo ? { x: x - side, y, f: 0 } : null;
+      this.goal = null; this.mates = null; // Ziele, zu denen Figuren aus dem Netz gleiten
+      this.rec = []; this.rec2 = [];
       this.ghosts = this.echoes.map(() => ({ x, y, f: 0, alert: 0 }));
       this.loot = this.loots.map(([lx, ly]) => ({ x: lx + .5, y: ly + .5, by: null, done: false }));
       this.guards = this.level.guards.map(g => ({
@@ -49,12 +54,18 @@
     }
     // Zeitsprung: aktuellen Durchlauf als Echo speichern.
     commit() {
-      if (!this.rec.length || this.echoes.length >= this.level.echoes) return false;
+      if (!this.rec.length || this.jumps >= this.level.echoes) return false;
       this.echoes.push(this.rec);
+      if (this.duo) this.echoes.push(this.rec2);
       this.restart();
       return true;
     }
-    undo() { this.echoes.pop(); this.restart(); }
+    undo() { this.echoes.splice(this.duo ? -2 : -1); this.restart(); }
+    // Im Duo macht jeder Zeitsprung zwei Echos, eins pro Spieler.
+    get jumps() { return this.echoes.length / (this.duo ? 2 : 1); }
+    get players() { return this.partner ? [this.player, this.partner] : [this.player]; }
+    // Wer trägt die Beute? 0: du, -1: Partner, ab 1: Echos
+    actor(by) { return by > 0 ? this.ghosts[by - 1] : by ? this.partner : this.player; }
 
     tile(x, y) {
       const c = (this.level.map[Math.floor(y)] || '')[Math.floor(x)] || '#';
@@ -70,7 +81,7 @@
     inVan(p) { return this.tile(p.x, p.y) === 'S'; }
     press() {
       const was = this.pressed; this.pressed = {};
-      const on = [this.player, ...this.ghosts];
+      const on = [...this.players, ...this.ghosts];
       for (const p of this.plates)
         if (on.some(a => Math.floor(a.x) === p.x && Math.floor(a.y) === p.y)) this.pressed[p.id] = true;
       for (const id of 'abc') if (!!was[id] !== !!this.pressed[id]) this.events.push({ type: this.pressed[id] ? 'open' : 'close' });
@@ -185,51 +196,107 @@
       } else if (path.length === 1) this.turn(g, g.def.dir);
       else if (this.walk(g, [path[g.wp][0] + .5, path[g.wp][1] + .5])) g.wp = (g.wp + 1) % path.length;
     }
-    // Ein Takt. input: {dx, dy, whistle}
-    step(input) {
+    port(p) {
+      const port = '12'.includes(this.tile(p.x, p.y)) && this.portals.find(o => o.id === this.tile(p.x, p.y) && (o.x !== Math.floor(p.x) || o.y !== Math.floor(p.y)));
+      if (port && !p.ported) { p.x = port.x + .5; p.y = port.y + .5; this.events.push({ type: 'portal', x: p.x, y: p.y }); }
+      p.ported = !!port;
+    }
+    // Figur weich zur zuletzt gemeldeten Stelle ziehen, weite Sprünge (Portale) sofort.
+    glide(p, to) {
+      if (!to) return;
+      const dx = to.x - p.x, dy = to.y - p.y, d = Math.hypot(dx, dy);
+      if (d > 1.5 || d < .02) { p.x = to.x; p.y = to.y; } else {
+        const k = Math.min(1, Math.max(.25, SPEED / HZ / d)); p.x += dx * k; p.y += dy * k;
+      }
+      p.f = to.f;
+    }
+    // Alles, was der Gast sehen muss
+    snapshot() {
+      const r = v => Math.round(v * 1000) / 1000, a = p => [r(p.x), r(p.y), r(p.f)];
+      return {
+        t: this.t, p: a(this.player), o: 'abc'.split('').filter(c => this.pressed[c]).join(''),
+        g: this.guards.map(g => [...a(g), MODES.indexOf(g.mode), +g.off, g.alert, +(g.route.length > 0)]),
+        e: this.ghosts.map(e => [...a(e), +!!e.still, e.alert]),
+        l: this.loot.map(l => [r(l.x), r(l.y), l.by, +l.done]),
+      };
+    }
+    // Gast: Schnappschuss übernehmen. Kaputte Daten werden ignoriert.
+    apply(s) {
+      const nums = (l, n, len) => Array.isArray(l) && l.length === n && l.every(v => Array.isArray(v) && v.length === len && v.every((x, i) => Number.isFinite(x) || (len === 4 && i === 2 && x === null)));
+      if (!Number.isFinite(s.t) || !nums([s.p], 1, 3) || typeof s.o !== 'string' || !nums(s.g, this.guards.length, 7) || !nums(s.e, this.ghosts.length, 5) || !nums(s.l, this.loot.length, 4)) return false;
+      const at = v => ({ x: v[0], y: v[1], f: v[2] });
+      if (Math.abs(s.t - this.t) > 3) this.t = s.t;
+      this.goal = at(s.p); this.mates = { g: s.g.map(at), e: s.e.map(at) };
+      this.pressed = Object.fromEntries([...s.o].map(c => [c, true]));
+      s.g.forEach((v, i) => { const g = this.guards[i]; g.mode = MODES[v[3]] || 'patrol'; g.off = !!v[4]; g.alert = v[5]; g.route = v[6] ? [1] : []; });
+      s.e.forEach((v, i) => { const e = this.ghosts[i]; e.still = !!v[3]; e.alert = v[4]; });
+      s.l.forEach((v, i) => {
+        const by = v[2] === 0 ? -1 : v[2] === -1 ? 0 : v[2];
+        Object.assign(this.loot[i], { x: v[0], y: v[1], by: by > this.ghosts.length || by < -1 ? null : by, done: !!v[3] });
+      });
+      return true;
+    }
+    // Gast: ein Takt. Du läufst sofort, alles andere gleitet zum letzten Schnappschuss.
+    follow(input) {
+      if (this.status !== 'run') return this.status;
+      this.events = [];
+      const p = this.player;
+      this.move(p, input.dx || 0, input.dy || 0); this.port(p);
+      this.glide(this.partner, this.goal);
+      if (this.mates) { this.guards.forEach((g, i) => this.glide(g, this.mates.g[i])); this.ghosts.forEach((e, i) => this.glide(e, this.mates.e[i])); }
+      for (const [rec, q] of [[this.rec, p], [this.rec2, this.partner]]) rec.push({ x: q.x, y: q.y, f: q.f });
+      this.t++;
+      if (this.laserOn(this.tile(p.x, p.y))) return this.end('laser', p);
+      return 'run';
+    }
+    // Ein Takt. input: {dx, dy, whistle}, mate: letzte Meldung des Gasts {x, y, f, whistle}
+    step(input, mate) {
       if (this.status !== 'run') return this.status;
       this.events = [];
       const p = this.player;
       this.move(p, input.dx || 0, input.dy || 0);
-      const port = '12'.includes(this.tile(p.x, p.y)) && this.portals.find(o => o.id === this.tile(p.x, p.y) && (o.x !== Math.floor(p.x) || o.y !== Math.floor(p.y)));
-      if (port && !p.ported) { p.x = port.x + .5; p.y = port.y + .5; this.events.push({ type: 'portal', x: p.x, y: p.y }); }
-      p.ported = !!port;
+      this.port(p);
       this.rec.push({ x: p.x, y: p.y, f: p.f, w: !!input.whistle });
+      const b = this.partner;
+      if (b) { this.glide(b, mate); this.rec2.push({ x: b.x, y: b.y, f: b.f, w: !!mate?.whistle }); }
       this.echoes.forEach((rec, i) => {
         const r = rec[Math.min(this.t, rec.length - 1)], g = this.ghosts[i];
         g.x = r.x; g.y = r.y; g.f = r.f; g.still = this.t >= rec.length;
         if (this.t < rec.length && r.w) this.whistle(r.x, r.y);
       });
       if (input.whistle) this.whistle(p.x, p.y);
+      if (b && mate?.whistle) this.whistle(b.x, b.y);
       this.press();
       this.guards.forEach(g => this.stepGuard(g));
 
       for (const l of this.loot) {
         if (l.done) continue;
         // Ein Echo, dessen Aufnahme zu Ende ist, lässt die Beute fallen. Sonst wäre sie für immer verloren.
-        const c = l.by ? this.ghosts[l.by - 1] : null;
+        const c = l.by > 0 ? this.ghosts[l.by - 1] : null;
         if (c && c.still && !this.inVan(c)) { l.by = null; l.x = c.x; l.y = c.y; this.events.push({ type: 'drop' }); }
         if (l.by === null) {
-          const who = [p, ...this.ghosts].findIndex(a => !a.still && Math.hypot(a.x - l.x, a.y - l.y) < .6);
-          if (who >= 0) { l.by = who; this.events.push({ type: 'loot', x: l.x, y: l.y }); }
+          const who = [0, ...(b ? [-1] : []), ...this.ghosts.map((_, i) => i + 1)].find(n => { const a = this.actor(n); return !a.still && Math.hypot(a.x - l.x, a.y - l.y) < .6; });
+          if (who !== undefined) { l.by = who; this.events.push({ type: 'loot', x: l.x, y: l.y }); }
         } else {
-          const a = l.by === 0 ? p : this.ghosts[l.by - 1];
+          const a = this.actor(l.by);
           if (this.inVan(a)) { l.done = true; this.events.push({ type: 'deliver', x: a.x, y: a.y }); }
         }
       }
       this.t++;
-      if (this.loot.every(l => l.done)) return this.end('won');
+      // Im Duo müssen am Ende beide wieder im Van sein.
+      if (this.loot.every(l => l.done) && (!b || this.players.every(a => this.inVan(a)))) return this.end('won');
 
-      const safe = this.god || this.inVan(p); // god: Testmodus aus dem Admin-Bereich
+      // god: Testmodus aus dem Admin-Bereich. Laser prüft der Gast selbst, damit die Leitung ihm nicht schadet.
+      const seen = this.god ? [] : this.players.filter(a => !this.inVan(a));
       if (!this.god && this.laserOn(this.tile(p.x, p.y))) return this.end('laser', p);
       for (const g of this.guards) {
         if (g.off) { g.alert = 0; continue; }
-        const near = !safe && g.type !== 'cam' && Math.hypot(g.x - p.x, g.y - p.y) < .6;
-        g.alert = !safe && this.sees(g, p, g.k) ? g.alert + 1 : Math.max(0, g.alert - 1);
+        const near = g.type !== 'cam' && seen.some(a => Math.hypot(g.x - a.x, g.y - a.y) < .6);
+        g.alert = seen.some(a => this.sees(g, a, g.k)) ? g.alert + 1 : Math.max(0, g.alert - 1);
         if (near || g.alert >= g.k.notice) return this.end('caught', g);
       }
       for (const e of this.ghosts) {
-        e.alert = !safe && !this.inVan(e) && this.sees(e, p, ECHO) ? e.alert + 1 : Math.max(0, e.alert - 1);
+        e.alert = !this.inVan(e) && seen.some(a => this.sees(e, a, ECHO)) ? e.alert + 1 : Math.max(0, e.alert - 1);
         if (e.alert >= ECHO.notice) return this.end('paradox', e);
       }
       if (this.t >= this.limit) return this.end('timeout');
