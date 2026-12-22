@@ -86,5 +86,24 @@ LEVELS.forEach((l, i) => {
 { // Beide Diamanten in Level 6 schafft niemand allein.
   assert.equal(run(new Game(LEVELS[5]), [[15, 1], [15, 8], V]), 'timeout');
 }
+const check = (name, fn) => { try { fn(); console.log('ok   ' + name); } catch (e) { bad++; console.log('FEHL ' + name + ': ' + e.message.split('\n')[0]); } };
+check('Echo im Van löst kein Paradox aus', () => {
+  const g = new Game(LEVELS[0]);
+  run(g, [{ wait: .5 }]); g.commit();
+  assert.equal(run(g, [[4, 1], { wait: 1 }]), 'run');
+});
+check('Stehendes Echo lässt Beute fallen, du kannst sie holen', () => {
+  const g = new Game({ ...LEVELS[0], map: LEVELS[0].map.map(r => r.replace('A', '.')) });
+  run(g, [[14, 4], [11, 6], { face: [0, 1] }]); assert.equal(g.loot[0].by, 0); g.commit();
+  assert.equal(run(g, [{ wait: 6 }, [11, 5], [11, 6], V]), 'won');
+});
+check('Versionsnummern in index.html und main.js passen zusammen', () => {
+  const fs = require('fs'), read = f => fs.readFileSync(__dirname + '/../' + f, 'utf8'), html = read('index.html');
+  const v = read('js/main.js').match(/VERSION = '(.+?)'/)[1];
+  assert.equal(html.match(/name="version" content="(.+?)"/)[1], v);
+  const own = [...html.matchAll(/(?:src|href)="((?:js|lib|style)[^"]*)"/g)].map(m => m[1]);
+  assert.equal(own.length, 7);
+  for (const f of own) { assert.equal(f.split('?v=')[1], v, f); assert(fs.existsSync(__dirname + '/../' + f.split('?')[0]), f); }
+});
 console.log(bad ? bad + ' Level ungelöst' : 'Alle Level lösbar, alle Prüfungen bestanden');
 process.exit(bad ? 1 : 0);

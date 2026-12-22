@@ -19,9 +19,11 @@ Am Handy gibt es einen Steuerkreis und Tasten.
 
 ## Aufbau
 
+Nach jeder Änderung an Skripten oder Styles die Versionsnummer erhöhen: `VERSION` in `js/main.js`, dazu `version` und alle `?v=` in `index.html`. Sonst mischen Browser alte und neue Dateien. `node test/solve.js` prüft das.
+
 - `js/levels.js`: Level als Textkarten. Die Legende steht oben in der Datei.
 - `js/engine.js`: Spielregeln ohne Grafik, fester Takt von 60 Schritten pro Sekunde.
 - `js/view3d.js`: 3D-Ansicht mit three.js. `js/view2d.js`: Ansicht von oben, auch Ersatz ohne WebGL.
 - `js/main.js`: Ablauf, Eingabe und Ton.
-- `vendor/`: three.js 0.160.1 (MIT-Lizenz), liegt bei, damit das Spiel offline läuft.
+- `lib/`: three.js 0.160.1 (MIT-Lizenz), liegt bei, damit das Spiel offline läuft.
 - `test/solve.js`: Ein Bot spielt jedes Level durch. Start mit `node test/solve.js`. Neue Level brauchen dort einen Eintrag in `PLANS`.
