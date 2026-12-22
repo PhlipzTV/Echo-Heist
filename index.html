@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Echo Heist</title>
-<meta name="claude:search" content="Echo Heist ist ein Schleich- und Rätselspiel im Browser, von oben gesehen, in einem nächtlichen Museum. Du stiehlst Diamanten und springst in der Zeit zurück, damit deine früheren Durchläufe als Echos Türen aufhalten und Wachen ablenken. Acht Level, Tastatur und Touch. Zeitschleifen-Puzzle, stealth puzzle game, time loop.">
+<meta name="claude:search" content="Echo Heist ist ein Schleich- und Rätselspiel im Browser, in 3D schräg von oben (auf Wunsch in 2D), in einem nächtlichen Museum. Du stiehlst Diamanten und springst in der Zeit zurück, damit deine früheren Durchläufe als Echos Türen aufhalten und Wachen ablenken. Acht Level, Tastatur und Touch. Zeitschleifen-Puzzle, stealth puzzle game, time loop.">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;800&family=Barlow:wght@400;600&display=swap">
 <link rel="stylesheet" href="style.css">
 </head>
@@ -12,12 +12,18 @@
 <header>
   <h1>Echo Heist</h1>
   <nav id="levels" aria-label="Level"></nav>
-  <button id="mute" aria-pressed="false">Ton an</button>
+  <div id="opts">
+    <button id="cam">Nahkamera <kbd>C</kbd></button>
+    <button id="mode">2D-Ansicht</button>
+    <button id="mute" aria-pressed="false">Ton an</button>
+  </div>
 </header>
 <main>
   <p id="hint"></p>
-  <div id="stage">
-    <canvas id="game" tabindex="0" aria-label="Spielfeld"></canvas>
+  <div id="stage" tabindex="0" role="group" aria-label="Spielfeld">
+    <canvas id="view3d"></canvas>
+    <canvas id="view2d" hidden></canvas>
+    <p id="ready">Lauf los, dann startet die Zeit</p>
     <p id="toast" role="status"></p>
     <div id="panel" role="dialog" aria-labelledby="ptitle" hidden>
       <h2 id="ptitle"></h2><p id="ptext"></p><div id="pbtns"></div>
@@ -45,6 +51,9 @@
 </main>
 <script src="js/levels.js"></script>
 <script src="js/engine.js"></script>
+<script src="vendor/three.min.js"></script>
+<script src="js/view3d.js"></script>
+<script src="js/view2d.js"></script>
 <script src="js/main.js"></script>
 </body>
 </html>
